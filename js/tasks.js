@@ -113,8 +113,10 @@
   const levels = () => { const l = (HB.settings().tasks || {}).levels; return Array.isArray(l) ? l : DEFAULT_LEVELS; };
   const pid = v => typeof v === 'number' ? 'p' + v : v;
   const lvlOf = t => t && t.pri != null ? levels().find(l => l.id === pid(t.pri)) || null : null;
-  // Rank for sorting: the top level is highest, no priority = 0
-  const priOf = t => { const L = levels(), i = L.indexOf(lvlOf(t)); return i < 0 ? 0 : L.length - i; };
+  // Rank for sorting: the top level is highest. No priority goes below every level, or above them
+  // if Settings -> Today says so (settings.tasks.nonePos 'top').
+  const noneTop = () => (HB.settings().tasks || {}).nonePos === 'top';
+  const priOf = t => { const L = levels(), i = L.indexOf(lvlOf(t)); return i < 0 ? (noneTop() ? L.length + 1 : 0) : L.length - i; };
   const lvlColor = l => (HB.paletteColor && HB.paletteColor(l.color)) || 'var(--muted)';
   HB.priorityLevels = levels;
   function placeByPri(t) {
@@ -170,6 +172,16 @@
     HB.toast(on ? 'Carried-over tasks show where they came from' : 'Carried-over labels hidden');
   });
   HB.onChange(drawFromSeg); drawFromSeg();
+  const drawNoneSeg = () => {
+    document.querySelectorAll('#setNoneSeg button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.none === 'top') === noneTop())));
+    const row = document.querySelector('#setNoneRow'); if (row) row.hidden = !levels().length;
+  };
+  document.querySelectorAll('#setNoneSeg button').forEach(b => b.onclick = () => {
+    const top = b.dataset.none === 'top'; if (top === noneTop()) return;
+    const s = HB.settings(); s.tasks = Object.assign({}, s.tasks, { nonePos: top ? 'top' : 'bottom' }); HB.commit();
+    HB.toast(top ? 'Tasks with no priority now go first' : 'Tasks with no priority now go last');
+  });
+  HB.onChange(drawNoneSeg); drawNoneSeg();
 
   /* Settings -> Today: priority levels (name, color, order, add, remove) */
   const LCOLORS = ['Red', 'Coral', 'Orange', 'Amber', 'Lime', 'Green', 'Teal', 'Cyan', 'Sky', 'Indigo', 'Purple', 'Magenta', 'Pink', 'Brown', 'Slate', 'Charcoal'];

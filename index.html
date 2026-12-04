@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/theme.css?v=202612041425">
-  <link rel="stylesheet" href="css/layout.css?v=202612041425">
-  <link rel="stylesheet" href="css/components.css?v=202612041425">
-  <script src="js/boot.js?v=202612041425"></script>
+  <link rel="stylesheet" href="css/theme.css?v=202612041428">
+  <link rel="stylesheet" href="css/layout.css?v=202612041428">
+  <link rel="stylesheet" href="css/components.css?v=202612041428">
+  <script src="js/boot.js?v=202612041428"></script>
 </head>
 <body>
 <div class="wrap">
@@ -293,6 +293,10 @@
           <small>Most important at the top. The color shows on a task's check box. Quick add: end a task with ! for the lowest level, !! for the next, and so on.</small>
           <div id="priLevels"></div>
         </div>
+        <div class="set-row" id="setNoneRow"><span class="lbl">Tasks with no priority go</span>
+          <div class="seg" id="setNoneSeg" role="group" aria-label="Where tasks with no priority go"><button type="button" data-none="top">Above</button><button type="button" data-none="bottom">Below</button></div>
+          <small>Above or below the tasks that have a priority.</small>
+        </div>
       </section>
       <section class="set-sec" id="set-timer">
         <h3>Focus timer</h3>
@@ -368,30 +372,30 @@
 </div>
 
 <!-- Order matters: helpers and data first, app.js last. -->
-<script src="js/util.js?v=202612041425"></script>
-<script src="js/defaults.js?v=202612041425"></script>
-<script src="js/storage.js?v=202612041425"></script>
-<script src="js/sync.js?v=202612041425"></script>
-<script src="js/events.js?v=202612041425"></script>
-<script src="js/launchpad.js?v=202612041425"></script>
-<script src="js/tasks.js?v=202612041425"></script>
-<script src="js/weather.js?v=202612041425"></script>
-<script src="js/stocks.js?v=202612041425"></script>
-<script src="js/sports.js?v=202612041425"></script>
-<script src="js/timer.js?v=202612041425"></script>
-<script src="js/notes.js?v=202612041425"></script>
-<script src="js/settings.js?v=202612041425"></script>
-<script src="js/layout.js?v=202612041425"></script>
-<script src="js/gallery.js?v=202612041425"></script>
-<script src="js/canvas.js?v=202612041425"></script>
-<script src="js/quote.js?v=202612041425"></script>
-<script src="js/counter.js?v=202612041425"></script>
-<script src="js/schedule.js?v=202612041425"></script>
-<script src="js/habits.js?v=202612041425"></script>
-<script src="js/calendar.js?v=202612041425"></script>
-<script src="js/settings-nav.js?v=202612041425"></script>
-<script src="js/backup.js?v=202612041425"></script>
-<script src="js/search.js?v=202612041425"></script>
-<script src="js/app.js?v=202612041425"></script>
+<script src="js/util.js?v=202612041428"></script>
+<script src="js/defaults.js?v=202612041428"></script>
+<script src="js/storage.js?v=202612041428"></script>
+<script src="js/sync.js?v=202612041428"></script>
+<script src="js/events.js?v=202612041428"></script>
+<script src="js/launchpad.js?v=202612041428"></script>
+<script src="js/tasks.js?v=202612041428"></script>
+<script src="js/weather.js?v=202612041428"></script>
+<script src="js/stocks.js?v=202612041428"></script>
+<script src="js/sports.js?v=202612041428"></script>
+<script src="js/timer.js?v=202612041428"></script>
+<script src="js/notes.js?v=202612041428"></script>
+<script src="js/settings.js?v=202612041428"></script>
+<script src="js/layout.js?v=202612041428"></script>
+<script src="js/gallery.js?v=202612041428"></script>
+<script src="js/canvas.js?v=202612041428"></script>
+<script src="js/quote.js?v=202612041428"></script>
+<script src="js/counter.js?v=202612041428"></script>
+<script src="js/schedule.js?v=202612041428"></script>
+<script src="js/habits.js?v=202612041428"></script>
+<script src="js/calendar.js?v=202612041428"></script>
+<script src="js/settings-nav.js?v=202612041428"></script>
+<script src="js/backup.js?v=202612041428"></script>
+<script src="js/search.js?v=202612041428"></script>
+<script src="js/app.js?v=202612041428"></script>
 </body>
 </html>
