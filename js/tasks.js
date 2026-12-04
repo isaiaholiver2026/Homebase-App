@@ -86,7 +86,8 @@
     const id = `rep-${r.id}-${today}`;
     if (HB.state.tasks.some(t => t.id === id || (t.rec === r.id && !t.done))) return false;
     const t = { id, text: r.text, done: false, day: today, rec: r.id };
-    if (top) HB.state.tasks.unshift(t); else addOpenAtEnd(t);
+    if (PRI[r.pri]) { t.pri = r.pri; placeByPri(t); }
+    else if (top) HB.state.tasks.unshift(t); else addOpenAtEnd(t);
     return true;
   }
 
@@ -105,6 +106,21 @@
     return fresh || moved || st.tasks.length !== n;
   }
   function addOpenAtEnd(t) { const i = HB.state.tasks.findIndex(x => x.done); if (i < 0) HB.state.tasks.push(t); else HB.state.tasks.splice(i, 0, t); }
+  /* Priority: pri 3 = high, 2 = medium, 1 = low, none = normal. Shown as the color of the check box.
+     Open tasks always sit in priority order (high first); dragging reorders within a priority. */
+  const PRI = { 3: 'High', 2: 'Medium', 1: 'Low' };
+  const priOf = t => (t && PRI[t.pri]) ? t.pri : 0;
+  function placeByPri(t) {
+    const L = HB.state.tasks, i = L.indexOf(t); if (i >= 0) L.splice(i, 1);
+    if (t.done) { L.push(t); return; }
+    const j = L.findIndex(x => x.done || priOf(x) <= priOf(t));
+    if (j < 0) L.push(t); else L.splice(j, 0, t);
+  }
+  // "Call mom !!!" → high priority. Needs a space before the marks.
+  function splitPri(v) {
+    const m = /\s(!{1,3})$/.exec(v);
+    return m ? { text: v.slice(0, m.index).trim(), pri: m[1].length } : { text: v, pri: 0 };
+  }
   HB.newDay = newDay;
   newDay(); HB.saveQuietly();
   setInterval(() => { if (newDay()) HB.commit(); }, 60 * 1000);   // catches midnight if the page stays open
@@ -112,9 +128,16 @@
   // Add a task (used by the Today box). Handles "every …" repeats.
   HB.addTask = v => {
     v = v.trim(); if (!v) return null;
+    const sp = splitPri(v); if (sp.pri && sp.text) v = sp.text; else sp.pri = 0;
     const rep = HB.parseRepeat(v), today = localISO();
-    if (!rep) { HB.state.tasks.unshift({ id: uid(), text: v, done: false, day: today }); HB.commit(); return 'Added to Today'; }
+    if (!rep) {
+      const t = { id: uid(), text: v, done: false, day: today };
+      if (sp.pri) t.pri = sp.pri;
+      placeByPri(t);
+      HB.commit(); return sp.pri ? `Added to Today (${PRI[sp.pri].toLowerCase()} priority)` : 'Added to Today';
+    }
     const r = Object.assign({ id: uid() }, rep);
+    if (sp.pri) r.pri = sp.pri;
     if (!Array.isArray(HB.state.recurring)) HB.state.recurring = [];
     HB.state.recurring.push(r);
     const added = addTodayIfDue(r, true);
@@ -250,6 +273,7 @@
     const r = ruleFor(x), on = !!r;
     return `<li class="task task-edit" data-id="${x.id}"><form class="task-form" data-tedit="${x.id}" data-rep="${on ? 'yes' : 'no'}">
       <input class="dl-in" name="text" value="${esc(x.text)}" aria-label="Task" required>
+      <div class="te-rep te-pri" data-pri="${priOf(x)}"><span>Priority</span><div class="seg" role="group" aria-label="Priority">${[0, 1, 2, 3].map(p => `<button type="button" data-pri="${p}" aria-pressed="${p === priOf(x)}">${p ? `<i class="pri-dot p${p}"></i>` : ''}${p ? PRI[p] : 'None'}</button>`).join('')}</div></div>
       <div class="te-rep"><span>Is this a repeating task?</span><div class="seg" role="group" aria-label="Repeating task"><button type="button" data-rep="no" aria-pressed="${!on}">No</button><button type="button" data-rep="yes" aria-pressed="${on}">Yes</button></div></div>
       <div class="te-sched"${on ? '' : ' hidden'}><span class="te-lbl">How often?</span>${schedHtml(r)}</div>
       <div class="dl-edit-btns"><button class="btn sec" type="button" data-tcancel>Cancel</button><button class="btn" type="submit">Save</button></div>
@@ -267,12 +291,13 @@
     const t = HB.state.tasks, done = t.filter(x => x.done).length;
     const pct = t.length ? done / t.length : 0, C = 2 * Math.PI * 8;
     $('#progress').innerHTML = t.length ? `<svg class="ring" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8" style="stroke:var(--surface-2)"/><circle cx="11" cy="11" r="8" style="stroke:var(--good);stroke-dasharray:${C};stroke-dashoffset:${C * (1 - pct)};transform:rotate(-90deg);transform-origin:center;transition:stroke-dashoffset .4s" stroke-linecap="round"/></svg><span class="mono">${done}/${t.length}</span>` : '';
-    const sorted = [...t.filter(x => !x.done), ...t.filter(x => x.done)];
+    const open = t.filter(x => !x.done).map((x, i) => [x, i]).sort((a, b) => priOf(b[0]) - priOf(a[0]) || a[1] - b[1]).map(a => a[0]);
+    const sorted = [...open, ...t.filter(x => x.done)];
     $('#tasks').innerHTML = sorted.length ? sorted.map(x => x.id === editingTask
       ? taskEditor(x)
-      : `<li class="task${x.done ? ' done' : ''}" data-id="${x.id}">
+      : `<li class="task${x.done ? ' done' : ''}" data-id="${x.id}" data-pri="${priOf(x)}">
         ${x.done ? '<span class="grip off"></span>' : `<span class="grip" title="Drag to reorder" aria-hidden="true">${grip}</span>`}
-        <button class="check" data-toggle="${x.id}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}">${checkSvg}</button>
+        <button class="check${priOf(x) ? ' p' + x.pri : ''}" data-toggle="${x.id}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}${priOf(x) ? ` (${PRI[x.pri].toLowerCase()} priority)` : ''}"${priOf(x) ? ` title="${PRI[x.pri]} priority"` : ''}>${checkSvg}</button>
         <span class="txt">${esc(x.text)}${tagsHtml(x)}</span>
         <button class="del edit" data-tedit-btn="${x.id}" aria-label="Edit task" title="Edit">${pencil}</button>
         <button class="del" data-del="${x.id}" aria-label="Delete task">&times;</button></li>`).join('')
@@ -298,6 +323,11 @@
       if (i >= 0) { const [t] = HB.state.tasks.splice(i, 1); HB.commit(); HB.undoable(`Deleted "${t.text}"`, () => { HB.state.tasks.splice(Math.min(i, HB.state.tasks.length), 0, t); HB.commit(); }); }
     }
     if (ed) startEdit(ed.dataset.teditBtn);
+    const pb = e.target.closest('.te-pri [data-pri]');
+    if (pb) {
+      const g = pb.closest('.te-pri'); g.dataset.pri = pb.dataset.pri;
+      g.querySelectorAll('[data-pri]').forEach(b => b.setAttribute('aria-pressed', String(b === pb)));
+    }
     const rb = e.target.closest('.te-rep [data-rep]');
     if (rb) {
       const f = rb.closest('form'); f.dataset.rep = rb.dataset.rep;
@@ -333,6 +363,9 @@
       msg = `"${v}" won't repeat anymore`;
     }
     t.text = v;
+    const pg = f.querySelector('.te-pri'), np = pg ? +pg.dataset.pri : priOf(t);
+    if (np !== priOf(t)) { if (np) t.pri = np; else delete t.pri; placeByPri(t); }
+    const rr = ruleFor(t); if (rr) { if (np) rr.pri = np; else delete rr.pri; }
     editingTask = null; HB.commit(); renderTasks(true);
     if (msg) HB.toast(msg);
   });
@@ -342,8 +375,8 @@
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       const li = e.target.closest('.task:not(.done):not(.task-edit)'); if (!li) return;
       e.preventDefault();
-      const ids = openIds(), i = ids.indexOf(li.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1);
-      if (j < 0 || j >= ids.length) return;
+      const lis = openLis(), ids = lis.map(o => o.dataset.id), i = ids.indexOf(li.dataset.id), j = i + (e.key === 'ArrowUp' ? -1 : 1);
+      if (j < 0 || j >= ids.length || lis[j].dataset.pri !== li.dataset.pri) return;
       [ids[i], ids[j]] = [ids[j], ids[i]]; applyOrder(ids); HB.commit();
       const b = document.querySelector(`#tasks [data-toggle="${li.dataset.id}"]`); b && b.focus();
     }
@@ -355,7 +388,6 @@
   };
 
   /* Drag the dotted handle to reorder unfinished tasks. Finished tasks stay at the bottom. */
-  const openIds = () => HB.state.tasks.filter(x => !x.done).map(x => x.id);
   function applyOrder(ids) {
     const byId = new Map(HB.state.tasks.map(x => [x.id, x]));
     HB.state.tasks = [...ids.map(id => byId.get(id)), ...HB.state.tasks.filter(x => x.done)];
@@ -382,7 +414,7 @@
     if (!tdrag.active) { if (Math.abs(e.clientY - tdrag.sy) < 4) return; tdrag.active = true; tdrag.li.classList.add('tdragging'); }
     const li = tdrag.li, list = $('#tasks'), top = list.getBoundingClientRect().top, py = e.clientY - top;
     // Compare against each task's resting spot so items never swap back and forth
-    const over = openLis().find(o => o !== li && py >= o.offsetTop && py <= o.offsetTop + o.offsetHeight);
+    const over = openLis().find(o => o !== li && o.dataset.pri === li.dataset.pri && py >= o.offsetTop && py <= o.offsetTop + o.offsetHeight);
     if (over) { const all = openLis(), from = all.indexOf(li), to = all.indexOf(over); flipList(() => list.insertBefore(li, from < to ? over.nextSibling : over), li); }
     li.style.transform = `translateY(${py - tdrag.gy - li.offsetTop}px)`;
   });

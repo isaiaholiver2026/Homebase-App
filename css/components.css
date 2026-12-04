@@ -1012,3 +1012,14 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 .t-mode button{padding:4px 14px}
 .timer.sw #timerSeg,.timer.sw #customForm,.timer.sw #customErr{display:none}
 .timer.sw .dial .bar{stroke:var(--accent)}
+
+/* ---------- Task priority (color of the check box) ---------- */
+.task .check.p3{--pc:#e5484d}
+.task .check.p2{--pc:#f0a020}
+.task .check.p1{--pc:#3b82f6}
+.task .check[class*=" p"]{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,transparent)}
+.task .check[class*=" p"]:hover{background:color-mix(in srgb,var(--pc) 22%,transparent)}
+.task.done .check[class*=" p"]{background:var(--good);border-color:var(--good)}
+.pri-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.pri-dot.p3{background:#e5484d}.pri-dot.p2{background:#f0a020}.pri-dot.p1{background:#3b82f6}
+.te-pri .seg button{padding:4px 10px}
