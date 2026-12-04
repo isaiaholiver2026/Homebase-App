@@ -1002,3 +1002,13 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 .hb-arow .del{opacity:.6}
 .hb-arow .del:hover{opacity:1}
 .hb-swatch{width:10px;height:10px;border-radius:50%;background:var(--hc);flex:none}
+
+/* ===== Focus timer: sound button, Timer / Stopwatch switch (js/timer.js) ===== */
+[data-w="focus"] .card-h{justify-content:flex-start}
+[data-w="focus"] .card-h .sessions,[data-w="focus"] .card-h .t-mini{margin-left:auto}
+.t-sound{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);transition:background .15s,color .15s}
+.t-sound:hover{background:var(--surface-2);color:var(--ink)}
+.t-sound[aria-pressed="false"]{color:var(--bad)}
+.t-mode button{padding:4px 14px}
+.timer.sw #timerSeg,.timer.sw #customForm,.timer.sw #customErr{display:none}
+.timer.sw .dial .bar{stroke:var(--accent)}

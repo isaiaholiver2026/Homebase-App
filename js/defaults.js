@@ -19,7 +19,7 @@ HB.DEFAULTS = {
     about: '',
     unit: 'fahrenheit',
     wx: null,          // no city until you pick one in Settings → Weather (or Sync brings yours)
-    timer: { focus: 25, deep: 50, brk: 5 },
+    timer: { focus: 25, deep: 50, brk: 5, sound: true },
     sheetUrl: '',      // no watchlist until you add your sheet in Settings → Stocks (or Sync brings yours)
     sheetCsvUrl: '',  // optional backup link (Settings → Stocks)
     sports: { favorites: [], leagues: ['nfl', 'cfb', 'nba', 'ncaab'] },  // favorite teams + sports with a tab, picked in Settings → Scores

@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/theme.css?v=202611202156">
-  <link rel="stylesheet" href="css/layout.css?v=202611202156">
-  <link rel="stylesheet" href="css/components.css?v=202611202156">
-  <script src="js/boot.js?v=202611202156"></script>
+  <link rel="stylesheet" href="css/theme.css?v=202612041220">
+  <link rel="stylesheet" href="css/layout.css?v=202612041220">
+  <link rel="stylesheet" href="css/components.css?v=202612041220">
+  <script src="js/boot.js?v=202612041220"></script>
 </head>
 <body>
 <div class="wrap">
@@ -128,8 +128,9 @@
     </div>
     <div class="widget" data-w="focus">
       <section class="card" aria-label="Focus timer">
-        <div class="card-h"><h2>Focus</h2><span class="sessions" id="sessions"></span><span class="t-mini mono" id="tMini"></span></div>
-        <div class="timer">
+        <div class="card-h"><h2>Focus</h2><span class="sessions" id="sessions"></span><span class="t-mini mono" id="tMini"></span><button type="button" class="t-sound" id="tSound" aria-pressed="true" title="Sound is on when the timer ends. Click to turn it off." aria-label="Sound when the timer ends"></button></div>
+        <div class="timer" id="timer">
+          <div class="seg t-mode" role="group" aria-label="Timer or stopwatch" id="tModeSeg"><button type="button" data-mode="timer" aria-pressed="true">Timer</button><button type="button" data-mode="sw" aria-pressed="false">Stopwatch</button></div>
           <div class="seg" role="group" aria-label="Timer length" id="timerSeg">
             <button data-min="25" data-kind="focus" aria-pressed="true">Focus 25</button>
             <button data-min="50" data-kind="deep" aria-pressed="false">Deep 50</button>
@@ -289,6 +290,10 @@
           <div class="set-row"><label for="setDeep">Deep (min)</label><input class="set-in" id="setDeep" type="number" min="1" max="240"></div>
           <div class="set-row"><label for="setBreak">Break (min)</label><input class="set-in" id="setBreak" type="number" min="1" max="60"></div>
         </div>
+        <div class="set-row"><span class="lbl">Sound when the timer ends</span>
+          <div class="seg" id="setSoundSeg" role="group" aria-label="Sound when the timer ends"><button type="button" data-sound="on">On</button><button type="button" data-sound="off">Off</button></div>
+          <small>You can also switch it with the speaker button on the Focus card.</small>
+        </div>
       </section>
       <section class="set-sec" id="set-habits">
         <h3>Habits</h3>
@@ -352,30 +357,30 @@
 </div>
 
 <!-- Order matters: helpers and data first, app.js last. -->
-<script src="js/util.js?v=202611202156"></script>
-<script src="js/defaults.js?v=202611202156"></script>
-<script src="js/storage.js?v=202611202156"></script>
-<script src="js/sync.js?v=202611202156"></script>
-<script src="js/events.js?v=202611202156"></script>
-<script src="js/launchpad.js?v=202611202156"></script>
-<script src="js/tasks.js?v=202611202156"></script>
-<script src="js/weather.js?v=202611202156"></script>
-<script src="js/stocks.js?v=202611202156"></script>
-<script src="js/sports.js?v=202611202156"></script>
-<script src="js/timer.js?v=202611202156"></script>
-<script src="js/notes.js?v=202611202156"></script>
-<script src="js/settings.js?v=202611202156"></script>
-<script src="js/layout.js?v=202611202156"></script>
-<script src="js/gallery.js?v=202611202156"></script>
-<script src="js/canvas.js?v=202611202156"></script>
-<script src="js/quote.js?v=202611202156"></script>
-<script src="js/counter.js?v=202611202156"></script>
-<script src="js/schedule.js?v=202611202156"></script>
-<script src="js/habits.js?v=202611202156"></script>
-<script src="js/calendar.js?v=202611202156"></script>
-<script src="js/settings-nav.js?v=202611202156"></script>
-<script src="js/backup.js?v=202611202156"></script>
-<script src="js/search.js?v=202611202156"></script>
-<script src="js/app.js?v=202611202156"></script>
+<script src="js/util.js?v=202612041220"></script>
+<script src="js/defaults.js?v=202612041220"></script>
+<script src="js/storage.js?v=202612041220"></script>
+<script src="js/sync.js?v=202612041220"></script>
+<script src="js/events.js?v=202612041220"></script>
+<script src="js/launchpad.js?v=202612041220"></script>
+<script src="js/tasks.js?v=202612041220"></script>
+<script src="js/weather.js?v=202612041220"></script>
+<script src="js/stocks.js?v=202612041220"></script>
+<script src="js/sports.js?v=202612041220"></script>
+<script src="js/timer.js?v=202612041220"></script>
+<script src="js/notes.js?v=202612041220"></script>
+<script src="js/settings.js?v=202612041220"></script>
+<script src="js/layout.js?v=202612041220"></script>
+<script src="js/gallery.js?v=202612041220"></script>
+<script src="js/canvas.js?v=202612041220"></script>
+<script src="js/quote.js?v=202612041220"></script>
+<script src="js/counter.js?v=202612041220"></script>
+<script src="js/schedule.js?v=202612041220"></script>
+<script src="js/habits.js?v=202612041220"></script>
+<script src="js/calendar.js?v=202612041220"></script>
+<script src="js/settings-nav.js?v=202612041220"></script>
+<script src="js/backup.js?v=202612041220"></script>
+<script src="js/search.js?v=202612041220"></script>
+<script src="js/app.js?v=202612041220"></script>
 </body>
 </html>
