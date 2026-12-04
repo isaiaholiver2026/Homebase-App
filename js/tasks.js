@@ -152,11 +152,21 @@
   const pencil = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
   const grip = '<svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true"><circle cx="2.5" cy="2.5" r="1.4"/><circle cx="7.5" cy="2.5" r="1.4"/><circle cx="2.5" cy="7" r="1.4"/><circle cx="7.5" cy="7" r="1.4"/><circle cx="2.5" cy="11.5" r="1.4"/><circle cx="7.5" cy="11.5" r="1.4"/></svg>';
   let editingTask = null, tdrag = null;
+  /* Settings -> Today: show "from yesterday" / "from Wed" on carried-over tasks (on by default) */
+  const fromOn = () => (HB.settings().tasks || {}).showFrom !== false;
+  const fromBtns = () => document.querySelectorAll('#setFromSeg button');
+  const drawFromSeg = () => fromBtns().forEach(b => b.setAttribute('aria-pressed', String((b.dataset.from === 'on') === fromOn())));
+  fromBtns().forEach(b => b.onclick = () => {
+    const on = b.dataset.from === 'on'; if (on === fromOn()) return;
+    const s = HB.settings(); s.tasks = Object.assign({}, s.tasks, { showFrom: on }); HB.commit();
+    HB.toast(on ? 'Carried-over tasks show where they came from' : 'Carried-over labels hidden');
+  });
+  HB.onChange(drawFromSeg); drawFromSeg();
   function tagsHtml(x) {
     const r = x.rec && (HB.state.recurring || []).find(r => r.id === x.rec);
     let h = '';
     if (r) h += ` <button type="button" class="ttag rp-open" data-rpopen="${r.id}" title="Repeats ${esc(ruleText(r))}. Click to change." aria-label="Repeats ${esc(ruleText(r))}. Change how often">${repeatIcon}</button>`;
-    if (x.from && !x.done) h += ` <span class="ttag${-daysUntil(x.from) >= 3 ? ' old' : ''}" title="Carried over from ${esc(parseD(x.from).toDateString())}">${esc(fromText(x.from))}</span>`;
+    if (x.from && !x.done && fromOn()) h += ` <span class="ttag${-daysUntil(x.from) >= 3 ? ' old' : ''}" title="Carried over from ${esc(parseD(x.from).toDateString())}">${esc(fromText(x.from))}</span>`;
     return h;
   }
   /* Repeats panel: list of repeating tasks, each can be edited (name + how often) or stopped */
