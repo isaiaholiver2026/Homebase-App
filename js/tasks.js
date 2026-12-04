@@ -86,7 +86,7 @@
     const id = `rep-${r.id}-${today}`;
     if (HB.state.tasks.some(t => t.id === id || (t.rec === r.id && !t.done))) return false;
     const t = { id, text: r.text, done: false, day: today, rec: r.id };
-    if (PRI[r.pri]) { t.pri = r.pri; placeByPri(t); }
+    if (lvlOf(r)) { t.pri = pid(r.pri); placeByPri(t); }
     else if (top) HB.state.tasks.unshift(t); else addOpenAtEnd(t);
     return true;
   }
@@ -106,20 +106,28 @@
     return fresh || moved || st.tasks.length !== n;
   }
   function addOpenAtEnd(t) { const i = HB.state.tasks.findIndex(x => x.done); if (i < 0) HB.state.tasks.push(t); else HB.state.tasks.splice(i, 0, t); }
-  /* Priority: pri 3 = high, 2 = medium, 1 = low, none = normal. Shown as the color of the check box.
-     Open tasks always sit in priority order (high first); dragging reorders within a priority. */
-  const PRI = { 3: 'High', 2: 'Medium', 1: 'Low' };
-  const priOf = t => (t && PRI[t.pri]) ? t.pri : 0;
+  /* Priority levels are set in Settings -> Today: settings.tasks.levels = [{ id, name, color }],
+     most important first. A task's pri is a level id (old copies used 3/2/1 = p3/p2/p1).
+     Shown as the color of the check box. Open tasks always sit in level order; dragging reorders within a level. */
+  const DEFAULT_LEVELS = [{ id: 'p3', name: 'High', color: 'Red' }, { id: 'p2', name: 'Medium', color: 'Orange' }, { id: 'p1', name: 'Low', color: 'Sky' }];
+  const levels = () => { const l = (HB.settings().tasks || {}).levels; return Array.isArray(l) ? l : DEFAULT_LEVELS; };
+  const pid = v => typeof v === 'number' ? 'p' + v : v;
+  const lvlOf = t => t && t.pri != null ? levels().find(l => l.id === pid(t.pri)) || null : null;
+  // Rank for sorting: the top level is highest, no priority = 0
+  const priOf = t => { const L = levels(), i = L.indexOf(lvlOf(t)); return i < 0 ? 0 : L.length - i; };
+  const lvlColor = l => (HB.paletteColor && HB.paletteColor(l.color)) || 'var(--muted)';
+  HB.priorityLevels = levels;
   function placeByPri(t) {
     const L = HB.state.tasks, i = L.indexOf(t); if (i >= 0) L.splice(i, 1);
     if (t.done) { L.push(t); return; }
     const j = L.findIndex(x => x.done || priOf(x) <= priOf(t));
     if (j < 0) L.push(t); else L.splice(j, 0, t);
   }
-  // "Call mom !!!" → high priority. Needs a space before the marks.
+  // "Call mom !!!" -> priority by number of marks: one ! = the lowest level, more = higher. Needs a space before.
   function splitPri(v) {
-    const m = /\s(!{1,3})$/.exec(v);
-    return m ? { text: v.slice(0, m.index).trim(), pri: m[1].length } : { text: v, pri: 0 };
+    const m = /\s(!{1,9})$/.exec(v), L = levels();
+    if (!m || !L.length) return { text: v, pri: null };
+    return { text: v.slice(0, m.index).trim(), pri: L[Math.max(0, L.length - m[1].length)].id };
   }
   HB.newDay = newDay;
   newDay(); HB.saveQuietly();
@@ -128,13 +136,13 @@
   // Add a task (used by the Today box). Handles "every …" repeats.
   HB.addTask = v => {
     v = v.trim(); if (!v) return null;
-    const sp = splitPri(v); if (sp.pri && sp.text) v = sp.text; else sp.pri = 0;
+    const sp = splitPri(v); if (sp.pri && sp.text) v = sp.text; else sp.pri = null;
     const rep = HB.parseRepeat(v), today = localISO();
     if (!rep) {
       const t = { id: uid(), text: v, done: false, day: today };
       if (sp.pri) t.pri = sp.pri;
       placeByPri(t);
-      HB.commit(); return sp.pri ? `Added to Today (${PRI[sp.pri].toLowerCase()} priority)` : 'Added to Today';
+      HB.commit(); return sp.pri ? `Added to Today (${lvlOf(t).name})` : 'Added to Today';
     }
     const r = Object.assign({ id: uid() }, rep);
     if (sp.pri) r.pri = sp.pri;
@@ -162,6 +170,63 @@
     HB.toast(on ? 'Carried-over tasks show where they came from' : 'Carried-over labels hidden');
   });
   HB.onChange(drawFromSeg); drawFromSeg();
+
+  /* Settings -> Today: priority levels (name, color, order, add, remove) */
+  const LCOLORS = ['Red', 'Coral', 'Orange', 'Amber', 'Lime', 'Green', 'Teal', 'Cyan', 'Sky', 'Indigo', 'Purple', 'Magenta', 'Pink', 'Brown', 'Slate', 'Charcoal'];
+  let colorOpen = null;
+  const saveLevels = L => { const s = HB.settings(); s.tasks = Object.assign({}, s.tasks, { levels: L }); HB.commit(); };
+  const copyLevels = () => levels().map(l => Object.assign({}, l));
+  function drawLevels(force) {
+    const box = document.querySelector('#priLevels'); if (!box) return;
+    if (!force && box.contains(document.activeElement) && document.activeElement.matches('input')) return;
+    const L = levels();
+    box.innerHTML = (L.length ? L.map((l, i) => `<div class="pl-row" data-lid="${esc(l.id)}" style="--pc:${lvlColor(l)}">
+        <button type="button" class="pl-dot" data-plcolor aria-expanded="${colorOpen === l.id}" title="Change color" aria-label="Color for ${esc(l.name)}"></button>
+        <input class="set-in" data-plname value="${esc(l.name)}" maxlength="24" aria-label="Level name">
+        <button type="button" class="del" data-plmove="-1" ${i ? '' : 'disabled'} title="Move up" aria-label="Move ${esc(l.name)} up">&uarr;</button>
+        <button type="button" class="del" data-plmove="1" ${i < L.length - 1 ? '' : 'disabled'} title="Move down" aria-label="Move ${esc(l.name)} down">&darr;</button>
+        <button type="button" class="del" data-pldel title="Remove level" aria-label="Remove ${esc(l.name)}">&times;</button>
+        ${colorOpen === l.id ? `<div class="pl-colors hb-colors" role="radiogroup" aria-label="Color">${LCOLORS.map(c => `<button type="button" role="radio" data-plpick="${c}" style="--hc:${HB.paletteColor(c)}" aria-checked="${l.color === c}" title="${c}" aria-label="${c}"></button>`).join('')}</div>` : ''}
+      </div>`).join('') : '<p class="pl-empty">No priority levels. Tasks won\'t show a priority.</p>')
+      + `<div class="pl-foot"><button type="button" class="btn sec" data-pladd ${L.length >= 6 ? 'disabled' : ''}>+ Add level</button>${JSON.stringify(L) !== JSON.stringify(DEFAULT_LEVELS) ? '<button type="button" class="pl-reset" data-plreset>Reset to High / Medium / Low</button>' : ''}</div>`;
+  }
+  HB.onChange(() => drawLevels()); drawLevels();
+  const plBox = document.querySelector('#priLevels');
+  if (plBox) {
+    plBox.addEventListener('click', e => {
+      const row = e.target.closest('.pl-row'), L = copyLevels(), i = row ? L.findIndex(l => l.id === row.dataset.lid) : -1;
+      if (e.target.closest('[data-plcolor]')) { colorOpen = colorOpen === row.dataset.lid ? null : row.dataset.lid; drawLevels(true); return; }
+      const pick = e.target.closest('[data-plpick]');
+      if (pick && i >= 0) { L[i].color = pick.dataset.plpick; colorOpen = null; saveLevels(L); drawLevels(true); return; }
+      const mv = e.target.closest('[data-plmove]');
+      if (mv && i >= 0) { const j = i + +mv.dataset.plmove; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; saveLevels(L); drawLevels(true); const b = plBox.querySelector(`[data-lid="${row.dataset.lid}"] [data-plmove="${mv.dataset.plmove}"]`); b && !b.disabled && b.focus(); return; }
+      if (e.target.closest('[data-pldel]') && i >= 0) {
+        const before = copyLevels(), gone = L[i], used = [...HB.state.tasks, ...(HB.state.recurring || [])].filter(x => x.pri != null && pid(x.pri) === gone.id);
+        used.forEach(x => { delete x.pri; });
+        L.splice(i, 1); saveLevels(L); drawLevels(true);
+        HB.undoable(`Removed "${gone.name}"${used.length ? ` (${used.length} task${used.length === 1 ? '' : 's'} now have no priority)` : ''}`, () => { used.forEach(x => { x.pri = gone.id; }); saveLevels(before); drawLevels(true); });
+        return;
+      }
+      if (e.target.closest('[data-pladd]')) {
+        if (L.length >= 6) return;
+        const used = new Set(L.map(l => l.color)), id = 'l' + uid();
+        L.push({ id, name: 'New level', color: LCOLORS.find(c => !used.has(c)) || 'Slate' }); saveLevels(L); drawLevels(true);
+        const inp = plBox.querySelector(`[data-lid="${id}"] [data-plname]`); if (inp) { inp.focus(); inp.select(); }
+        return;
+      }
+      if (e.target.closest('[data-plreset]')) {
+        const before = copyLevels(); saveLevels(DEFAULT_LEVELS.map(l => Object.assign({}, l))); drawLevels(true);
+        HB.undoable('Priority levels reset', () => { saveLevels(before); drawLevels(true); });
+      }
+    });
+    plBox.addEventListener('change', e => {
+      const inp = e.target.closest('[data-plname]'); if (!inp) return;
+      const L = copyLevels(), l = L.find(x => x.id === inp.closest('.pl-row').dataset.lid), v = inp.value.trim();
+      if (!l) return; if (!v) { inp.value = l.name; return; }
+      if (v !== l.name) { l.name = v; saveLevels(L); }
+    });
+    plBox.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-plname]')) e.target.blur(); });
+  }
   function tagsHtml(x) {
     const r = x.rec && (HB.state.recurring || []).find(r => r.id === x.rec);
     let h = '';
@@ -283,7 +348,7 @@
     const r = ruleFor(x), on = !!r;
     return `<li class="task task-edit" data-id="${x.id}"><form class="task-form" data-tedit="${x.id}" data-rep="${on ? 'yes' : 'no'}">
       <input class="dl-in" name="text" value="${esc(x.text)}" aria-label="Task" required>
-      <div class="te-rep te-pri" data-pri="${priOf(x)}"><span>Priority</span><div class="seg" role="group" aria-label="Priority">${[0, 1, 2, 3].map(p => `<button type="button" data-pri="${p}" aria-pressed="${p === priOf(x)}">${p ? `<i class="pri-dot p${p}"></i>` : ''}${p ? PRI[p] : 'None'}</button>`).join('')}</div></div>
+      ${levels().length ? `<div class="te-rep te-pri" data-pri="${lvlOf(x) ? lvlOf(x).id : ''}"><span>Priority</span><div class="seg" role="group" aria-label="Priority"><button type="button" data-pri="" aria-pressed="${!lvlOf(x)}">None</button>${levels().map(l => `<button type="button" data-pri="${esc(l.id)}" aria-pressed="${lvlOf(x) === l}"><i class="pri-dot" style="--pc:${lvlColor(l)}"></i>${esc(l.name)}</button>`).join('')}</div></div>` : ''}
       <div class="te-rep"><span>Is this a repeating task?</span><div class="seg" role="group" aria-label="Repeating task"><button type="button" data-rep="no" aria-pressed="${!on}">No</button><button type="button" data-rep="yes" aria-pressed="${on}">Yes</button></div></div>
       <div class="te-sched"${on ? '' : ' hidden'}><span class="te-lbl">How often?</span>${schedHtml(r)}</div>
       <div class="dl-edit-btns"><button class="btn sec" type="button" data-tcancel>Cancel</button><button class="btn" type="submit">Save</button></div>
@@ -305,9 +370,9 @@
     const sorted = [...open, ...t.filter(x => x.done)];
     $('#tasks').innerHTML = sorted.length ? sorted.map(x => x.id === editingTask
       ? taskEditor(x)
-      : `<li class="task${x.done ? ' done' : ''}" data-id="${x.id}" data-pri="${priOf(x)}">
+      : `<li class="task${x.done ? ' done' : ''}" data-id="${x.id}" data-pri="${lvlOf(x) ? esc(lvlOf(x).id) : ''}">
         ${x.done ? '<span class="grip off"></span>' : `<span class="grip" title="Drag to reorder" aria-hidden="true">${grip}</span>`}
-        <button class="check${priOf(x) ? ' p' + x.pri : ''}" data-toggle="${x.id}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}${priOf(x) ? ` (${PRI[x.pri].toLowerCase()} priority)` : ''}"${priOf(x) ? ` title="${PRI[x.pri]} priority"` : ''}>${checkSvg}</button>
+        ${(l => `<button class="check${l ? ' pc' : ''}" data-toggle="${x.id}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}${l ? ` (priority: ${esc(l.name)})` : ''}"${l ? ` title="Priority: ${esc(l.name)}" style="--pc:${lvlColor(l)}"` : ''}>${checkSvg}</button>`)(lvlOf(x))}
         <span class="txt">${esc(x.text)}${tagsHtml(x)}</span>
         <button class="del edit" data-tedit-btn="${x.id}" aria-label="Edit task" title="Edit">${pencil}</button>
         <button class="del" data-del="${x.id}" aria-label="Delete task">&times;</button></li>`).join('')
@@ -373,8 +438,8 @@
       msg = `"${v}" won't repeat anymore`;
     }
     t.text = v;
-    const pg = f.querySelector('.te-pri'), np = pg ? +pg.dataset.pri : priOf(t);
-    if (np !== priOf(t)) { if (np) t.pri = np; else delete t.pri; placeByPri(t); }
+    const pg = f.querySelector('.te-pri'), cur = lvlOf(t) ? lvlOf(t).id : '', np = pg ? pg.dataset.pri : cur;
+    if (np !== cur) { if (np) t.pri = np; else delete t.pri; placeByPri(t); }
     const rr = ruleFor(t); if (rr) { if (np) rr.pri = np; else delete rr.pri; }
     editingTask = null; HB.commit(); renderTasks(true);
     if (msg) HB.toast(msg);

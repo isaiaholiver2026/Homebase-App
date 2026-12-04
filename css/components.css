@@ -1013,13 +1013,22 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 .timer.sw #timerSeg,.timer.sw #customForm,.timer.sw #customErr{display:none}
 .timer.sw .dial .bar{stroke:var(--accent)}
 
-/* ---------- Task priority (color of the check box) ---------- */
-.task .check.p3{--pc:#e5484d}
-.task .check.p2{--pc:#f0a020}
-.task .check.p1{--pc:#3b82f6}
-.task .check[class*=" p"]{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,transparent)}
-.task .check[class*=" p"]:hover{background:color-mix(in srgb,var(--pc) 22%,transparent)}
-.task.done .check[class*=" p"]{background:var(--good);border-color:var(--good)}
-.pri-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
-.pri-dot.p3{background:#e5484d}.pri-dot.p2{background:#f0a020}.pri-dot.p1{background:#3b82f6}
+/* ---------- Task priority (color of the check box; levels set in Settings -> Today) ---------- */
+.task .check.pc{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,transparent)}
+.task .check.pc:hover{background:color-mix(in srgb,var(--pc) 22%,transparent)}
+.task.done .check.pc{background:var(--good);border-color:var(--good)}
+.pri-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;background:var(--pc)}
+.te-pri .seg{flex-wrap:wrap}
 .te-pri .seg button{padding:4px 10px}
+#priLevels{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pl-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pl-row .set-in{flex:1;min-width:120px}
+.pl-row .del{opacity:1}
+.pl-row .del:disabled{opacity:.3;cursor:default}
+.pl-dot{flex:none;width:22px;height:22px;border-radius:50%;border:0;padding:0;background:var(--pc);box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.pl-dot[aria-expanded="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--pc)}
+.pl-colors{flex-basis:100%;padding:8px 0 4px 28px}
+.pl-foot{display:flex;align-items:center;gap:12px;margin-top:4px}
+.pl-empty{margin:0;font-size:13px;color:var(--muted)}
+.pl-reset{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.pl-reset:hover{color:var(--ink);text-decoration:underline}
