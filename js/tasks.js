@@ -136,9 +136,9 @@
   setInterval(() => { if (newDay()) HB.commit(); }, 60 * 1000);   // catches midnight if the page stays open
 
   // Add a task (used by the Today box). Handles "every …" repeats.
-  HB.addTask = v => {
+  HB.addTask = (v, pick) => {
     v = v.trim(); if (!v) return null;
-    const sp = splitPri(v); if (sp.pri && sp.text) v = sp.text; else sp.pri = null;
+    const sp = splitPri(v); if (sp.pri && sp.text) v = sp.text; else sp.pri = pick && levels().some(l => l.id === pick) ? pick : null;
     const rep = HB.parseRepeat(v), today = localISO();
     if (!rep) {
       const t = { id: uid(), text: v, done: false, day: today };
@@ -360,11 +360,16 @@
     const r = ruleFor(x), on = !!r;
     return `<li class="task task-edit" data-id="${x.id}"><form class="task-form" data-tedit="${x.id}" data-rep="${on ? 'yes' : 'no'}">
       <input class="dl-in" name="text" value="${esc(x.text)}" aria-label="Task" required>
-      ${levels().length ? `<div class="te-rep te-pri" data-pri="${lvlOf(x) ? lvlOf(x).id : ''}"><span>Priority</span><div class="seg" role="group" aria-label="Priority"><button type="button" data-pri="" aria-pressed="${!lvlOf(x)}">None</button>${levels().map(l => `<button type="button" data-pri="${esc(l.id)}" aria-pressed="${lvlOf(x) === l}"><i class="pri-dot" style="--pc:${lvlColor(l)}"></i>${esc(l.name)}</button>`).join('')}</div></div>` : ''}
+      ${priSegHtml(lvlOf(x) ? lvlOf(x).id : '')}
       <div class="te-rep"><span>Is this a repeating task?</span><div class="seg" role="group" aria-label="Repeating task"><button type="button" data-rep="no" aria-pressed="${!on}">No</button><button type="button" data-rep="yes" aria-pressed="${on}">Yes</button></div></div>
       <div class="te-sched"${on ? '' : ' hidden'}><span class="te-lbl">How often?</span>${schedHtml(r)}</div>
       <div class="dl-edit-btns"><button class="btn sec" type="button" data-tcancel>Cancel</button><button class="btn" type="submit">Save</button></div>
     </form></li>`;
+  }
+  // The Priority row: used in the task editor and under the "Add a task" box
+  function priSegHtml(cur, extra = '') {
+    if (!levels().length) return '';
+    return `<div class="te-rep te-pri${extra}" data-pri="${esc(cur)}"><span>Priority</span><div class="seg" role="group" aria-label="Priority"><button type="button" data-pri="" aria-pressed="${!cur}">None</button>${levels().map(l => `<button type="button" data-pri="${esc(l.id)}" aria-pressed="${l.id === cur}"><i class="pri-dot" style="--pc:${lvlColor(l)}"></i>${esc(l.name)}</button>`).join('')}</div></div>`;
   }
   function startEdit(id) {
     editingTask = id; renderTasks(true);
@@ -391,10 +396,33 @@
       : `<li class="empty">Nothing on your list. Add the first thing you want to get done today.</li>`;
     $('#clearDone').hidden = !done;
   }
+  /* Priority for a new task: the flag button in the "Add a task" box opens the same Priority row as the editor */
+  let newPri = '';
+  const flagSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
+  function drawNewPri() {
+    const b = $('#taskPriBtn'), row = $('#taskPriRow'); if (!b || !row) return;
+    if (newPri && !levels().some(l => l.id === newPri)) newPri = '';
+    const l = levels().find(x => x.id === newPri);
+    b.hidden = !levels().length; if (!levels().length) row.hidden = true;
+    b.innerHTML = flagSvg; b.classList.toggle('on', !!l);
+    b.style.setProperty('--pc', l ? lvlColor(l) : '');
+    b.title = l ? `Priority: ${l.name}` : 'Set a priority';
+    b.setAttribute('aria-label', l ? `Priority: ${l.name}. Change` : 'Set a priority');
+    b.setAttribute('aria-expanded', String(!row.hidden));
+    if (!row.hidden) row.innerHTML = priSegHtml(newPri, ' new-pri');
+  }
+  HB.onChange(drawNewPri); drawNewPri();
+  $('#taskPriBtn').onclick = () => { const row = $('#taskPriRow'); row.hidden = !row.hidden; drawNewPri(); $('#taskInput').focus(); };
+  $('#taskPriRow').addEventListener('click', e => {
+    const b = e.target.closest('[data-pri]'); if (!b || b.classList.contains('te-pri')) return;
+    newPri = b.dataset.pri; $('#taskPriRow').hidden = true; drawNewPri(); $('#taskInput').focus();
+  });
+  $('#taskInput').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#taskPriRow').hidden) { $('#taskPriRow').hidden = true; drawNewPri(); } });
   $('#taskForm').addEventListener('submit', e => {
     e.preventDefault(); const v = $('#taskInput').value.trim(); if (!v) return;
     $('#taskInput').value = '';
-    const msg = HB.addTask(v);
+    const msg = HB.addTask(v, newPri);
+    newPri = ''; $('#taskPriRow').hidden = true; drawNewPri();
     if (HB.parseRepeat(v)) HB.toast(msg, 4000);
     const first = document.querySelector('.task'); first && first.classList.add('pop');
   });

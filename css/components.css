@@ -1032,3 +1032,13 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 .pl-empty{margin:0;font-size:13px;color:var(--muted)}
 .pl-reset{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
 .pl-reset:hover{color:var(--ink);text-decoration:underline}
+
+/* ---------- Priority for a new task (flag in the "Add a task" box) ---------- */
+.task-in{position:relative;flex:1;display:flex;min-width:0}
+.task-in input{padding-right:40px}
+.task-pri-btn{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;padding:0;cursor:pointer;transition:background .15s,color .15s}
+.task-pri-btn:hover,.task-pri-btn[aria-expanded="true"]{background:var(--surface-2);color:var(--ink)}
+.task-pri-btn.on{color:var(--pc)}
+.task-pri-btn.on svg{fill:color-mix(in srgb,var(--pc) 30%,transparent)}
+.task-pri-row{margin-top:8px;animation:priIn .15s ease}
+@keyframes priIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
