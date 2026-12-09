@@ -396,33 +396,29 @@
       : `<li class="empty">Nothing on your list. Add the first thing you want to get done today.</li>`;
     $('#clearDone').hidden = !done;
   }
-  /* Priority for a new task: the flag button in the "Add a task" box opens the same Priority row as the editor */
+  /* Priority for a new task: the same Priority row as the editor shows under the "Add a task" box
+     while there's text in it. The pick applies to the task being added, then resets to None. */
   let newPri = '';
-  const flagSvg = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>';
   function drawNewPri() {
-    const b = $('#taskPriBtn'), row = $('#taskPriRow'); if (!b || !row) return;
+    const row = $('#taskPriRow'); if (!row) return;
     if (newPri && !levels().some(l => l.id === newPri)) newPri = '';
-    const l = levels().find(x => x.id === newPri);
-    b.hidden = !levels().length; if (!levels().length) row.hidden = true;
-    b.innerHTML = flagSvg; b.classList.toggle('on', !!l);
-    b.style.setProperty('--pc', l ? lvlColor(l) : '');
-    b.title = l ? `Priority: ${l.name}` : 'Set a priority';
-    b.setAttribute('aria-label', l ? `Priority: ${l.name}. Change` : 'Set a priority');
-    b.setAttribute('aria-expanded', String(!row.hidden));
-    if (!row.hidden) row.innerHTML = priSegHtml(newPri, ' new-pri');
+    const show = !!levels().length && !!$('#taskInput').value.trim();
+    if (row.hidden === show) row.hidden = !show;
+    const html = show ? priSegHtml(newPri, ' new-pri') : '';
+    if (row.innerHTML !== html) row.innerHTML = html;
   }
   HB.onChange(drawNewPri); drawNewPri();
-  $('#taskPriBtn').onclick = () => { const row = $('#taskPriRow'); row.hidden = !row.hidden; drawNewPri(); $('#taskInput').focus(); };
+  $('#taskInput').addEventListener('input', drawNewPri);
+  $('#taskPriRow').addEventListener('mousedown', e => e.preventDefault());   // keep typing focus in the box
   $('#taskPriRow').addEventListener('click', e => {
-    const b = e.target.closest('[data-pri]'); if (!b || b.classList.contains('te-pri')) return;
-    newPri = b.dataset.pri; $('#taskPriRow').hidden = true; drawNewPri(); $('#taskInput').focus();
+    const b = e.target.closest('button[data-pri]'); if (!b) return;
+    newPri = b.dataset.pri; drawNewPri(); $('#taskInput').focus();
   });
-  $('#taskInput').addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#taskPriRow').hidden) { $('#taskPriRow').hidden = true; drawNewPri(); } });
   $('#taskForm').addEventListener('submit', e => {
     e.preventDefault(); const v = $('#taskInput').value.trim(); if (!v) return;
     $('#taskInput').value = '';
     const msg = HB.addTask(v, newPri);
-    newPri = ''; $('#taskPriRow').hidden = true; drawNewPri();
+    newPri = ''; drawNewPri();
     if (HB.parseRepeat(v)) HB.toast(msg, 4000);
     const first = document.querySelector('.task'); first && first.classList.add('pop');
   });
