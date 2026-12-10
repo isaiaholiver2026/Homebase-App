@@ -315,17 +315,7 @@
     const label = !session ? 'Sign in or create an account' : problem ? 'Sync paused' : `Signed in as ${session.email}`;
     btn.title = label; btn.setAttribute('aria-label', label);
   }
-  // Signed in: say that Home Base moved to Claude and this copy is only a backup (visitors never see it)
-  function drawMoved() {
-    let bar = document.getElementById('movedBar');
-    if (!session) { if (bar) bar.remove(); return; }
-    if (bar) return;
-    bar = document.createElement('div'); bar.id = 'movedBar'; bar.className = 'moved-bar'; bar.setAttribute('role', 'note');
-    bar.innerHTML = '<b>Home Base has moved to Claude.</b> <span>This website is a backup copy. Changes made here don\'t reach the new app, so add tasks in Home Base in Claude instead.</span>';
-    document.body.prepend(bar);
-  }
   function draw() {
-    drawMoved();
     drawButton();
     const box = $('#syncBox'), foot = $('#footSave');
     if (foot) foot.textContent = !session ? 'Saved in this browser'

@@ -1036,7 +1036,3 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 /* ---------- Priority for a new task (row under the "Add a task" box while typing) ---------- */
 .task-pri-row{margin-top:8px;animation:priIn .15s ease}
 @keyframes priIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
-
-/* ---------- Signed in on the website: Home Base moved to Claude (this copy is a backup) ---------- */
-.moved-bar{margin:12px auto 0;max-width:min(1240px,calc(100% - 32px));padding:10px 16px;border-radius:14px;border:1px solid color-mix(in srgb,#C29104 40%,var(--line));background:color-mix(in srgb,#F2C94C 16%,var(--surface));font-size:14px;color:var(--ink-2)}
-.moved-bar b{color:var(--ink)}
