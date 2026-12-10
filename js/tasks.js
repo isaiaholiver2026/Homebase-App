@@ -86,6 +86,7 @@
     const id = `rep-${r.id}-${today}`;
     if (HB.state.tasks.some(t => t.id === id || (t.rec === r.id && !t.done))) return false;
     const t = { id, text: r.text, done: false, day: today, rec: r.id };
+    if (r.note) t.note = r.note.replace(/\[(x|X)\]/g, '[ ]');   // notes come along, checklist unticked
     if (lvlOf(r)) { t.pri = pid(r.pri); placeByPri(t); }
     else if (top) HB.state.tasks.unshift(t); else addOpenAtEnd(t);
     return true;
@@ -243,6 +244,10 @@
     const r = x.rec && (HB.state.recurring || []).find(r => r.id === x.rec);
     let h = '';
     if (r) h += ` <button type="button" class="ttag rp-open" data-rpopen="${r.id}" title="Repeats ${esc(ruleText(r))}. Click to change." aria-label="Repeats ${esc(ruleText(r))}. Change how often">${repeatIcon}</button>`;
+    if (x.note) {
+      const cc = checklistCount(x.note), open = !!x.showNotes;
+      h += ` <button type="button" class="ttag tnt" data-tnotes="${x.id}" aria-expanded="${open}" title="${open ? 'Hide notes' : 'Show notes'}">${noteIcon}${cc ? `${cc.done}/${cc.total}` : 'Notes'}<svg class="chev" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>`;
+    }
     if (x.from && !x.done && fromOn()) h += ` <span class="ttag${-daysUntil(x.from) >= 3 ? ' old' : ''}" title="Carried over from ${esc(parseD(x.from).toDateString())}">${esc(fromText(x.from))}</span>`;
     return h;
   }
@@ -363,6 +368,7 @@
       ${priSegHtml(lvlOf(x) ? lvlOf(x).id : '')}
       <div class="te-rep"><span>Is this a repeating task?</span><div class="seg" role="group" aria-label="Repeating task"><button type="button" data-rep="no" aria-pressed="${!on}">No</button><button type="button" data-rep="yes" aria-pressed="${on}">Yes</button></div></div>
       <div class="te-sched"${on ? '' : ' hidden'}><span class="te-lbl">How often?</span>${schedHtml(r)}</div>
+      <textarea class="dl-notes-in" name="note" rows="3" aria-label="Notes" placeholder="Notes (optional). Start a line with - [ ] for a checklist.">${esc(x.note || '')}</textarea>
       <div class="dl-edit-btns"><button class="btn sec" type="button" data-tcancel>Cancel</button><button class="btn" type="submit">Save</button></div>
     </form></li>`;
   }
@@ -392,7 +398,7 @@
         ${(l => `<button class="check${l ? ' pc' : ''}" data-toggle="${x.id}" aria-label="${x.done ? 'Mark not done' : 'Mark done'}${l ? ` (priority: ${esc(l.name)})` : ''}"${l ? ` title="Priority: ${esc(l.name)}" style="--pc:${lvlColor(l)}"` : ''}>${checkSvg}</button>`)(lvlOf(x))}
         <span class="txt">${esc(x.text)}${tagsHtml(x)}</span>
         <button class="del edit" data-tedit-btn="${x.id}" aria-label="Edit task" title="Edit">${pencil}</button>
-        <button class="del" data-del="${x.id}" aria-label="Delete task">&times;</button></li>`).join('')
+        <button class="del" data-del="${x.id}" aria-label="Delete task">&times;</button>${x.note && x.showNotes ? `<div class="dl-notes t-notes">${notesHtml({ id: x.id, notes: x.note }, 'data-tck')}</div>` : ''}</li>`).join('')
       : `<li class="empty">Nothing on your list. Add the first thing you want to get done today.</li>`;
     $('#clearDone').hidden = !done;
   }
@@ -407,6 +413,7 @@
     const html = show ? priSegHtml(newPri, ' new-pri') : '';
     if (row.innerHTML !== html) row.innerHTML = html;
   }
+  HB.setNewPri = id => { newPri = id || ''; drawNewPri(); };
   HB.onChange(drawNewPri); drawNewPri();
   $('#taskInput').addEventListener('input', drawNewPri);
   $('#taskPriRow').addEventListener('mousedown', e => e.preventDefault());   // keep typing focus in the box
@@ -434,6 +441,8 @@
       if (i >= 0) { const [t] = HB.state.tasks.splice(i, 1); HB.commit(); HB.undoable(`Deleted "${t.text}"`, () => { HB.state.tasks.splice(Math.min(i, HB.state.tasks.length), 0, t); HB.commit(); }); }
     }
     if (ed) startEdit(ed.dataset.teditBtn);
+    const tn = e.target.closest('[data-tnotes]');
+    if (tn) { const t = HB.state.tasks.find(x => x.id === tn.dataset.tnotes); if (t) { t.showNotes = !t.showNotes; HB.commit(); } }
     const pb = e.target.closest('.te-pri [data-pri]');
     if (pb) {
       const g = pb.closest('.te-pri'); g.dataset.pri = pb.dataset.pri;
@@ -446,6 +455,14 @@
       f.querySelector('.te-sched').hidden = rb.dataset.rep !== 'yes';
     }
     if (e.target.closest('[data-tcancel]')) { editingTask = null; renderTasks(true); }
+  });
+  // Tick checklist items in a task's notes
+  $('#tasks').addEventListener('change', e => {
+    const c = e.target.closest('[data-tck]'); if (!c) return;
+    const [id, i] = c.dataset.tck.split(':'), t = HB.state.tasks.find(x => x.id === id); if (!t || !t.note) return;
+    const lines = t.note.split('\n'); if (lines[+i] == null) return;
+    lines[+i] = lines[+i].replace(/\[( |x|X)\]/, c.checked ? '[x]' : '[ ]');
+    t.note = lines.join('\n'); HB.commit();
   });
   // Double-click a task's words to edit it
   $('#tasks').addEventListener('dblclick', e => { const li = e.target.closest('.task:not(.task-edit)'); if (li && e.target.closest('.txt')) { const b = li.querySelector('[data-tedit-btn]'); b && b.click(); } });
@@ -474,9 +491,12 @@
       msg = `"${v}" won't repeat anymore`;
     }
     t.text = v;
+    // Notes (a repeating task keeps them for every day's copy)
+    const nt = (f.querySelector('[name=note]') || {}).value || '', nv = nt.replace(/\s+$/, '');
+    if (nv) { if (nv !== t.note) t.showNotes = true; t.note = nv; } else { delete t.note; delete t.showNotes; }
     const pg = f.querySelector('.te-pri'), cur = lvlOf(t) ? lvlOf(t).id : '', np = pg ? pg.dataset.pri : cur;
     if (np !== cur) { if (np) t.pri = np; else delete t.pri; placeByPri(t); }
-    const rr = ruleFor(t); if (rr) { if (np) rr.pri = np; else delete rr.pri; }
+    const rr = ruleFor(t); if (rr) { if (np) rr.pri = np; else delete rr.pri; if (nv) rr.note = nv; else delete rr.note; }
     editingTask = null; HB.commit(); renderTasks(true);
     if (msg) HB.toast(msg);
   });

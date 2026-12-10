@@ -1036,3 +1036,22 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 /* ---------- Priority for a new task (row under the "Add a task" box while typing) ---------- */
 .task-pri-row{margin-top:8px;animation:priIn .15s ease}
 @keyframes priIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+
+/* ---------- Phone view: just Today and Coming up ---------- */
+.phone-view{display:flex;justify-content:center;margin:14px 0 4px}
+.phone-view .ghost{font-size:14px;padding:10px 16px}
+body.phone-focus #customizeBtn,body.phone-focus .foot > span:last-child{display:none}
+body.phone-focus .clock{display:none}
+body.phone-focus .top{flex-wrap:nowrap;align-items:flex-start;gap:12px}
+body.phone-focus .top-right{width:auto;flex:none}
+body.phone-focus .top-btns{gap:6px}
+
+/* ---------- Notes on Today tasks ---------- */
+.task{flex-wrap:wrap}
+.task .tnt{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-weight:500;font-size:11.5px;border:0;background:var(--accent-soft);border-radius:999px;padding:1px 8px 1px 6px;vertical-align:1px;cursor:pointer}
+.task .tnt .chev{transition:transform .2s}
+.task .tnt[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.task .t-notes{flex:1 0 100%;margin:2px 0 4px 54px}
+.task.done .t-notes{opacity:.7}
+.task-form .dl-notes-in{font:inherit;font-size:14px;color:var(--ink)}
+@media (max-width:680px){.task .t-notes{margin-left:30px}}

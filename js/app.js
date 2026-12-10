@@ -13,11 +13,11 @@
   }
   HB.setTheme = t => {
     root.classList.add('theme-fade');
-    if (t === 'system') { lsDel(HB.THEME_KEY); root.removeAttribute('data-theme'); }
-    else { lsSet(HB.THEME_KEY, t); root.setAttribute('data-theme', t); }
+    lsSet(HB.THEME_KEY, t);   // saved even for "system", since nothing saved means dark
+    if (t === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', t);
     paint(); setTimeout(() => root.classList.remove('theme-fade'), 400);
   };
-  const saved = lsGet(HB.THEME_KEY); if (saved) root.setAttribute('data-theme', saved);
+  const saved = lsGet(HB.THEME_KEY) || 'dark'; if (saved !== 'system') root.setAttribute('data-theme', saved); else root.removeAttribute('data-theme');
   paint();
   mq.addEventListener && mq.addEventListener('change', paint);
   $('#themeBtn').onclick = () => { HB.setTheme(effective() === 'dark' ? 'light' : 'dark'); HB.fillSettings(); };

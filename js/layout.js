@@ -43,6 +43,29 @@
   };
   const el = id => board.querySelector(`.widget[data-w="${id}"]`);
 
+  /* Phone view: on a phone-sized screen the dashboard shows just Today and Coming up.
+     "Show full dashboard" (under the widgets) switches to everything; that choice is kept per device. */
+  const PHONE_KEY = 'home-base-phone-view', FOCUS = ['today', 'deadlines'];
+  const phoneMq = matchMedia('(max-width:680px)');
+  const phoneFocus = () => phoneMq.matches && HB.lsGet(PHONE_KEY) !== 'full';
+  HB.phoneFocus = phoneFocus;
+  // The layout as shown right now: in phone view, Today then Coming up, and nothing else
+  function view() {
+    const l = layout();
+    if (!phoneFocus()) return l;
+    return [...FOCUS.map(id => Object.assign({}, l.find(w => w.id === id) || { id, size: 's' }, { hidden: false })),
+      ...l.filter(w => !FOCUS.includes(w.id)).map(w => Object.assign({}, w, { hidden: true }))];
+  }
+  function drawPhoneToggle() {
+    const box = $('#phoneView'); if (!box) return;
+    const focus = phoneFocus();
+    document.body.classList.toggle('phone-focus', focus);
+    box.hidden = !phoneMq.matches;
+    box.innerHTML = focus
+      ? '<button type="button" class="ghost" data-phoneview="full">Show full dashboard</button>'
+      : '<button type="button" class="ghost" data-phoneview="focus">Back to phone view: Today and Coming up</button>';
+  }
+
   // Widgets from HB.registerWidget() build their own card the first time they're needed
   function mount(id) {
     const def = HB.WIDGETS[id]; if (!def || typeof def.render !== 'function') return null;
@@ -55,7 +78,8 @@
   }
 
   function apply() {
-    const l = layout();
+    drawPhoneToggle();
+    const l = view();
     l.forEach(w => {
       const node = el(w.id) || (!w.hidden && mount(w.id)); if (!node) return;
       board.appendChild(node);                       // order
@@ -138,7 +162,7 @@
     board.classList.toggle('packed', on);
     board.querySelectorAll('.widget').forEach(n => { if (!on || n.hidden) setFill(n, 0); });
     if (!on) { board.querySelectorAll('.widget').forEach(n => { n.style.gridColumn = ''; n.style.gridRow = ''; }); return; }
-    const l = working || layout(), cols = colCount(), heights = new Array(cols).fill(0), placed = [], last = new Array(cols).fill(null);
+    const l = working || view(), cols = colCount(), heights = new Array(cols).fill(0), placed = [], last = new Array(cols).fill(null);
     let learned = false;
     // Stretch the last widget in each short column down to the tallest one
     function level() {
@@ -203,6 +227,11 @@
   $('#doneCustomize').onclick = () => setCustomizing(false);
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && customizing && !document.querySelector('.drawer.on') && !document.querySelector('.gallery.on')) setCustomizing(false); });
   $('#resetLayout').onclick = () => { save(JSON.parse(JSON.stringify(HB.DEFAULTS.settings.layout))); apply(); };
+  $('#phoneView').addEventListener('click', e => {
+    const b = e.target.closest('[data-phoneview]'); if (!b) return;
+    HB.lsSet(PHONE_KEY, b.dataset.phoneview); apply(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  phoneMq.addEventListener('change', () => apply());
   $('#hiddenWidgets').addEventListener('click', e => {
     if (e.target.closest('[data-gallery]')) { HB.openGallery && HB.openGallery(); return; }
     const b = e.target.closest('[data-show]'); if (!b) return;

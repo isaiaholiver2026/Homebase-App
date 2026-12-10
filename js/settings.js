@@ -14,7 +14,7 @@
     // With a location set, the search box only opens when you click Change
     $('#locForm').hidden = !!st.wx && !locEditing; if ($('#locForm').hidden) $('#locResults').innerHTML = '';
     $$('#unitSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.u === st.unit));
-    const theme = HB.lsGet(HB.THEME_KEY) || 'system';
+    const theme = HB.lsGet(HB.THEME_KEY) || 'dark';
     $$('#themeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === theme));
     $$('#boardSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === (st.boardMode === 'rows' ? 'rows' : 'packed')));
     drawFavs();
