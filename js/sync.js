@@ -260,6 +260,7 @@
         } catch (e) { if (e.kind !== 'conflict') throw e; }   // changed elsewhere a moment ago: combine and try again
       }
       await syncCanvas();
+      if (!meta.dirty) { meta.at = Date.now(); saveMeta(); }   // "Synced just now" = checked and up to date
       problem = ''; status = '';
     } catch (e) {
       status = '';
