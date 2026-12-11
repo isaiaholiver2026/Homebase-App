@@ -135,6 +135,17 @@
   HB.newDay = newDay;
   newDay(); HB.saveQuietly();
   setInterval(() => { if (newDay()) HB.commit(); }, 60 * 1000);   // catches midnight if the page stays open
+  // Phones freeze a page in the background, so the timer above can miss the morning. When the page comes back,
+  // move to today right away and redraw (so "Today", "Tomorrow" and "In 3 days" are right too).
+  let shownDay = localISO();
+  const resume = () => {
+    if (document.hidden) return;
+    const changed = newDay();
+    if (changed || shownDay !== localISO()) { shownDay = localISO(); HB.commit(); }
+  };
+  document.addEventListener('visibilitychange', resume);
+  window.addEventListener('pageshow', e => { if (e.persisted) resume(); });
+  window.addEventListener('focus', resume);
 
   // Add a task (used by the Today box). Handles "every …" repeats.
   HB.addTask = (v, pick) => {
