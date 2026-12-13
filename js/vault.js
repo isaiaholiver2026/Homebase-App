@@ -1,0 +1,163 @@
+/* Obsidian vault: writes Today, Coming up and the next two weeks of the calendar to ONE file,
+   Homebase.md, in a folder you pick (Settings → Obsidian vault). Uses Chrome's File System Access
+   API, so there's no server and nothing runs when Home Base isn't open.
+   - The folder handle lives in IndexedDB on this device only (never in sync or localStorage).
+   - Writes start only after sync's first real read (HB.syncReady), then follow changes (2 s debounce).
+   - Only Homebase.md is ever written. When connecting, the folder is checked for Memory.md and
+     .obsidian (existence only, nothing is read) to catch picking the wrong folder.
+   Browsers without showDirectoryPicker (Safari, phones) don't show the section at all. */
+(function () {
+  const { $, esc } = HB;
+  const sec = $('#set-vault');
+  if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB) { if (sec) sec.remove(); return; }
+
+  const FILE = 'Homebase.md', DAYS = 14, WAIT = 2000;
+
+  /* ---------- The folder handle, kept in IndexedDB on this device ---------- */
+  const DB = 'home-base-vault', STORE = 'handles', KEY = 'vault';
+  function idb(mode, fn) {
+    return new Promise((resolve, reject) => {
+      const open = indexedDB.open(DB, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore(STORE);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result, tx = db.transaction(STORE, mode), req = fn(tx.objectStore(STORE));
+        tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+        tx.onerror = tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  const loadHandle = () => idb('readonly', s => s.get(KEY));
+  const saveHandle = h => idb('readwrite', s => s.put(h, KEY));
+  const dropHandle = () => idb('readwrite', s => s.delete(KEY));
+
+  let settled = false, handle = null, perm = '', status = '', warn = '', lastBody = null, timer = null, chain = Promise.resolve();
+
+  /* ---------- The file ---------- */
+  const two = n => String(n).padStart(2, '0');
+  const stamp = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+  // One line each, and no em or en dashes anywhere in the file
+  const clean = s => String(s == null ? '' : s).replace(/[—–]/g, '-').replace(/\s*[\r\n]+\s*/g, ' ').trim();
+  const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return HB.localISO(d); };
+
+  function lines() {
+    // Today, as shown: open by priority, then done ones until they're cleared
+    const today = (HB.todayList ? HB.todayList() : []).map(t =>
+      `- [${t.done ? 'x' : ' '}] ${clean(t.text)}${t.level ? ` (${clean(t.level).toLowerCase()} priority)` : ''}`);
+
+    // Coming up: what the Coming up widget shows (watched events, plus Canvas if it's set to show there)
+    const up = HB.watched().map(w => ({ at: w.at, date: w.occ, text: w.ev.title, tag: w.ev.tag }))
+      .concat((HB.canvasDeadlines ? HB.canvasDeadlines() : []).map(c => ({ at: HB.dueAt(c), date: c.date, text: c.title, tag: c.course })))
+      .sort((a, b) => a.at - b.at)
+      .map(x => `- ${x.date}: ${clean(x.text)}${x.tag && clean(x.tag) ? ` (${clean(x.tag)})` : ''}`);
+
+    // Calendar: events from today through the next 14 days (one-off and repeating; no class schedules)
+    const from = HB.localISO(), cal = [];
+    for (let i = 0; i <= DAYS; i++) {
+      const iso = addDays(from, i);
+      HB.events().forEach(x => { if (HB.eventOccursOn(x, iso)) cal.push({ iso, start: x.start || '', text: x.title }); });
+    }
+    cal.sort((a, b) => a.iso.localeCompare(b.iso) || (a.start ? 1 : 0) - (b.start ? 1 : 0) || a.start.localeCompare(b.start));
+    const calendar = cal.map(x => `- ${x.iso}${x.start ? ' ' + x.start : ''}: ${clean(x.text)}`);
+
+    const part = (h, l) => `## ${h}\n` + (l.length ? l.join('\n') + '\n' : '');
+    return [part('Today', today), part('Coming up', up), part('Calendar', calendar)].join('\n');
+  }
+  const fileText = body => `---\ngenerated_by: Home Base\nupdated: ${stamp(new Date())}\n---\n# Home Base\n\nWritten by Home Base. Edits here are replaced on the next save.\n\n${body}`;
+  HB._vaultText = () => fileText(lines());   // for testing
+
+  /* ---------- Writing ---------- */
+  const ready = () => !!(settled && handle && perm === 'granted' && HB.syncReady);
+  // force: write even if nothing changed (on load, after connecting)
+  function write(force) {
+    chain = chain.then(async () => {
+      if (!ready()) return;
+      let body;
+      try { body = lines(); } catch (e) { console.warn('Vault:', e); setStatus("Couldn't build Homebase.md: " + (e.message || e)); return; }
+      if (!force && body === lastBody) return;
+      try {
+        const fh = await handle.getFileHandle(FILE, { create: true });
+        const w = await fh.createWritable();
+        await w.write(fileText(body));
+        await w.close();
+        lastBody = body;
+        setStatus('Saved to vault at ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+      } catch (e) {
+        console.warn('Vault:', e);
+        if (e && e.name === 'NotAllowedError') { try { perm = await handle.queryPermission({ mode: 'readwrite' }); } catch (_) { perm = 'prompt'; } }
+        setStatus("Couldn't save to the vault: " + (e && e.name === 'NotFoundError' ? 'the folder was moved or deleted. Click Disconnect, then connect it again.' : (e && e.message) || e));
+      }
+    });
+    return chain;
+  }
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => write(false), WAIT); };
+  HB._vaultWrite = write;   // for testing
+
+  // Every change to Today, Coming up or the calendar (lines() is compared, so other changes don't write)
+  HB.onChange(later);
+  // Coming back to the page, and once a minute (a new day, or Canvas changing, updates the file too)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
+  setInterval(() => write(false), 60 * 1000);
+  // Once on load, after sync's first real read and a moment for the data to settle
+  const onReady = () => setTimeout(() => { settled = true; draw(); write(true); }, 1500);
+  if (HB.syncReady) onReady(); else document.addEventListener('hb:syncready', onReady, { once: true });
+
+  /* ---------- Settings ---------- */
+  function setStatus(s) { status = s; draw(); }
+  function draw() {
+    if (!sec) return;
+    const on = !!handle;
+    $('#vaultConnect').hidden = on;
+    $('#vaultConnect').textContent = 'Connect vault folder';
+    $('#vaultReconnect').hidden = !(on && perm !== 'granted');
+    $('#vaultDisconnect').hidden = !on;
+    $('#vaultFolder').textContent = on ? 'Folder: ' + handle.name : 'Not connected.';
+    let s = status;
+    if (on && perm !== 'granted') s = 'Chrome needs your OK again to save to this folder. Click Reconnect vault.';
+    else if (on && !settled && !s) s = 'Connected. Waiting for sync before the first save.';
+    $('#vaultStatus').textContent = s;
+    $('#vaultStatus').classList.toggle('bad', /^Couldn't/.test(s));
+    $('#vaultWarn').hidden = !warn; $('#vaultWarn').textContent = warn;
+  }
+  HB.vaultSummary = () => !handle ? 'Not connected' : perm !== 'granted' ? 'Reconnect needed' : /^Couldn't/.test(status) ? 'Save failed' : 'Connected';
+
+  async function exists(kind, name) {
+    try { await (kind === 'dir' ? handle.getDirectoryHandle(name) : handle.getFileHandle(name)); return true; } catch (e) { return false; }
+  }
+  async function connected(h) {
+    handle = h; perm = 'granted'; lastBody = null; status = ''; warn = '';
+    await saveHandle(h);
+    const missing = [];
+    if (!(await exists('file', 'Memory.md'))) missing.push('Memory.md');
+    if (!(await exists('dir', '.obsidian'))) missing.push('.obsidian folder');
+    if (missing.length) warn = `"${h.name}" has no ${missing.join(' or ')}, so it may not be your vault. If it's the wrong folder, click Disconnect and pick the right one.`;
+    draw();
+    write(true);
+  }
+  $('#vaultConnect').addEventListener('click', async () => {
+    try { await connected(await window.showDirectoryPicker({ id: 'home-base-vault', mode: 'readwrite' })); }
+    catch (e) { if (e && e.name !== 'AbortError') setStatus("Couldn't connect the folder: " + (e.message || e)); }
+  });
+  $('#vaultReconnect').addEventListener('click', async () => {
+    if (!handle) return;
+    try { perm = await handle.requestPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
+    status = ''; draw();
+    if (perm === 'granted') write(true);
+  });
+  $('#vaultDisconnect').addEventListener('click', async () => {
+    handle = null; perm = ''; lastBody = null; warn = ''; status = '';
+    try { await dropHandle(); } catch (e) {}
+    setStatus('Disconnected. Homebase.md stays in the folder but won\'t be updated.');
+  });
+  HB._vaultConnect = connected;   // for testing (with a stand-in folder)
+
+  // On load: the folder from last time, if Chrome still lets us write there
+  loadHandle().then(async h => {
+    if (!h) { draw(); return; }
+    handle = h;
+    try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
+    draw();
+    if (perm === 'granted' && settled) write(true);
+  }).catch(e => { console.warn('Vault:', e); setStatus("Couldn't open the saved folder: " + (e.message || e)); });
+  document.addEventListener('hb:syncready', draw);
+})();

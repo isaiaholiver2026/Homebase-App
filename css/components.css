@@ -1055,3 +1055,7 @@ body.phone-focus .top-btns{gap:6px}
 .task.done .t-notes{opacity:.7}
 .task-form .dl-notes-in{font:inherit;font-size:14px;color:var(--ink)}
 @media (max-width:680px){.task .t-notes{margin-left:30px}}
+
+/* ---------- Settings → Obsidian vault ---------- */
+.vault-status.bad{color:var(--bad)}
+.vault-warn{color:var(--warn,#B7791F);background:var(--warn-soft);border-radius:8px;padding:6px 10px}

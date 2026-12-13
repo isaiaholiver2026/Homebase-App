@@ -120,6 +120,12 @@
   const priOf = t => { const L = levels(), i = L.indexOf(lvlOf(t)); return i < 0 ? (noneTop() ? L.length + 1 : 0) : L.length - i; };
   const lvlColor = l => (HB.paletteColor && HB.paletteColor(l.color)) || 'var(--muted)';
   HB.priorityLevels = levels;
+  // Today's list as shown: open tasks by priority (then your order), done ones last
+  HB.todayList = () => {
+    const t = HB.state.tasks || [];
+    const open = t.filter(x => !x.done).map((x, i) => [x, i]).sort((a, b) => priOf(b[0]) - priOf(a[0]) || a[1] - b[1]).map(a => a[0]);
+    return [...open, ...t.filter(x => x.done)].map(x => ({ text: x.text, done: !!x.done, level: lvlOf(x) ? lvlOf(x).name : '' }));
+  };
   function placeByPri(t) {
     const L = HB.state.tasks, i = L.indexOf(t); if (i >= 0) L.splice(i, 1);
     if (t.done) { L.push(t); return; }

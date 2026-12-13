@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/theme.css?v=202612101834">
-  <link rel="stylesheet" href="css/layout.css?v=202612101834">
-  <link rel="stylesheet" href="css/components.css?v=202612101834">
-  <script src="js/boot.js?v=202612101834"></script>
+  <link rel="stylesheet" href="css/theme.css?v=202612131710">
+  <link rel="stylesheet" href="css/layout.css?v=202612131710">
+  <link rel="stylesheet" href="css/components.css?v=202612131710">
+  <script src="js/boot.js?v=202612131710"></script>
 </head>
 <body>
 <div class="wrap">
@@ -355,6 +355,16 @@
           <small id="backupNote"></small>
         </div>
       </section>
+      <section class="set-sec" id="set-vault">
+        <h3>Obsidian vault</h3>
+        <div class="set-row">
+          <small>Home Base saves your Today list, Coming up and the next two weeks of your calendar to <b>Homebase.md</b> in the folder you pick, and updates it whenever they change. It never reads or changes any other file there. The folder is remembered on this computer only.</small>
+          <small id="vaultFolder">Not connected.</small>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" id="vaultConnect">Connect vault folder</button><button class="btn" type="button" id="vaultReconnect" hidden>Reconnect vault</button><button class="btn sec" type="button" id="vaultDisconnect" hidden>Disconnect</button></div>
+          <small id="vaultStatus" class="vault-status" aria-live="polite"></small>
+          <small id="vaultWarn" class="vault-warn" hidden></small>
+        </div>
+      </section>
       <section class="set-sec" id="set-account">
         <h3>Account &amp; sync</h3>
         <div class="set-row">
@@ -375,30 +385,31 @@
 </div>
 
 <!-- Order matters: helpers and data first, app.js last. -->
-<script src="js/util.js?v=202612101834"></script>
-<script src="js/defaults.js?v=202612101834"></script>
-<script src="js/storage.js?v=202612101834"></script>
-<script src="js/sync.js?v=202612101834"></script>
-<script src="js/events.js?v=202612101834"></script>
-<script src="js/launchpad.js?v=202612101834"></script>
-<script src="js/tasks.js?v=202612101834"></script>
-<script src="js/weather.js?v=202612101834"></script>
-<script src="js/stocks.js?v=202612101834"></script>
-<script src="js/sports.js?v=202612101834"></script>
-<script src="js/timer.js?v=202612101834"></script>
-<script src="js/notes.js?v=202612101834"></script>
-<script src="js/settings.js?v=202612101834"></script>
-<script src="js/layout.js?v=202612101834"></script>
-<script src="js/gallery.js?v=202612101834"></script>
-<script src="js/canvas.js?v=202612101834"></script>
-<script src="js/quote.js?v=202612101834"></script>
-<script src="js/counter.js?v=202612101834"></script>
-<script src="js/schedule.js?v=202612101834"></script>
-<script src="js/habits.js?v=202612101834"></script>
-<script src="js/calendar.js?v=202612101834"></script>
-<script src="js/settings-nav.js?v=202612101834"></script>
-<script src="js/backup.js?v=202612101834"></script>
-<script src="js/search.js?v=202612101834"></script>
-<script src="js/app.js?v=202612101834"></script>
+<script src="js/util.js?v=202612131710"></script>
+<script src="js/defaults.js?v=202612131710"></script>
+<script src="js/storage.js?v=202612131710"></script>
+<script src="js/sync.js?v=202612131710"></script>
+<script src="js/events.js?v=202612131710"></script>
+<script src="js/launchpad.js?v=202612131710"></script>
+<script src="js/tasks.js?v=202612131710"></script>
+<script src="js/weather.js?v=202612131710"></script>
+<script src="js/stocks.js?v=202612131710"></script>
+<script src="js/sports.js?v=202612131710"></script>
+<script src="js/timer.js?v=202612131710"></script>
+<script src="js/notes.js?v=202612131710"></script>
+<script src="js/settings.js?v=202612131710"></script>
+<script src="js/layout.js?v=202612131710"></script>
+<script src="js/gallery.js?v=202612131710"></script>
+<script src="js/canvas.js?v=202612131710"></script>
+<script src="js/quote.js?v=202612131710"></script>
+<script src="js/counter.js?v=202612131710"></script>
+<script src="js/schedule.js?v=202612131710"></script>
+<script src="js/habits.js?v=202612131710"></script>
+<script src="js/calendar.js?v=202612131710"></script>
+<script src="js/settings-nav.js?v=202612131710"></script>
+<script src="js/backup.js?v=202612131710"></script>
+<script src="js/search.js?v=202612131710"></script>
+<script src="js/app.js?v=202612131710"></script>
+<script src="js/vault.js?v=202612131710"></script>
 </body>
 </html>

@@ -221,6 +221,12 @@
     if (moved) changed();   // the copy that came in was from an earlier day: send it back moved forward to today
   }
 
+  /* ---------- Ready: this copy's data can be trusted ----------
+     True after the first sync that reached the online copy, or right away when not signed in.
+     Other parts (js/vault.js) wait for it so they never act on empty or stale data. */
+  HB.syncReady = false;
+  function markReady() { if (HB.syncReady) return; HB.syncReady = true; document.dispatchEvent(new Event('hb:syncready')); }
+
   /* ---------- The sync itself ---------- */
   // mode: 'push' after a change here, 'pull' to check for changes elsewhere, 'first' right after signing in
   async function sync(mode) {
@@ -262,6 +268,7 @@
       await syncCanvas();
       if (!meta.dirty) { meta.at = Date.now(); saveMeta(); }   // "Synced just now" = checked and up to date
       problem = ''; status = '';
+      markReady();
     } catch (e) {
       status = '';
       if (e.kind === 'signedout') {}
@@ -449,5 +456,6 @@
 
   HB.onChange(draw);
   if (session) { startPolling(); setTimeout(() => sync(meta.dirty ? 'push' : 'pull'), 300); }
+  else markReady();   // nothing to wait for: this browser's own data is the real copy
   draw();
 })();

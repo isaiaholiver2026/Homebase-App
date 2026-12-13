@@ -37,6 +37,9 @@
     { group: 'You' },
     { id: 'account', label: 'Account & sync', icon: I('<path d="M20 17.6A5 5 0 0 0 18 8h-1.3A8 8 0 1 0 4 16.3"/><path d="m8 16 4-4 4 4M12 12v9"/>'), sec: 'set-account',
       sub: () => { const t = ($('#acctBtn') && $('#acctBtn').title) || ''; return /^Signed in/.test(t) ? 'Signed in' : /paused/i.test(t) ? 'Sync paused' : 'Not signed in'; } },
+    { id: 'vault', label: 'Obsidian vault', icon: I('<path d="M4 4h6l2 3h8v13H4z"/><path d="M9 14h6"/>'), sec: 'set-vault',
+      when: () => typeof window.showDirectoryPicker === 'function',
+      sub: () => HB.vaultSummary ? HB.vaultSummary() : 'Not connected' },
     { id: 'backup', label: 'Backup', icon: I('<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>'), sec: 'set-backup',
       sub: () => (($('#lastBackup') && $('#lastBackup').textContent) || '').replace(/^Last backup:\s*/, '').replace(/\.$/, '') || 'Download a copy' }
   ];
@@ -59,7 +62,7 @@
     let html = '', group = '';
     PAGES.forEach(p => {
       if (p.group) { group = p.group; return; }
-      if (away.includes(p)) return;
+      if (away.includes(p) || (p.when && !p.when())) return;
       if (group) { html += `<div class="sn-group">${esc(group)}</div>`; group = ''; }
       html += item(p);
     });
@@ -72,7 +75,7 @@
   /* Showing a page */
   const phone = () => matchMedia('(max-width:680px)').matches;
   function show(id, focus) {
-    const p = PAGES.find(x => x.id === id) || PAGES[0];
+    const p = PAGES.find(x => x.id === id && (!x.when || x.when())) || PAGES[0];
     current = p.id;
     $$('#setPages > .set-sec').forEach(s => { s.hidden = s.id !== p.sec; });
     drawer.classList.add('paging');
