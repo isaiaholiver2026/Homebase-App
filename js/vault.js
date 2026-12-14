@@ -1,4 +1,4 @@
-/* Obsidian vault: writes Today, Coming up and the next two weeks of the calendar to ONE file,
+/* Obsidian vault: writes Today, Coming up, ICON (Canvas) and the next two weeks of the calendar to ONE file,
    Homebase.md, in a folder you pick (Settings → Obsidian vault). Uses Chrome's File System Access
    API, so there's no server and nothing runs when Home Base isn't open.
    - The folder handle lives in IndexedDB on this device only (never in sync or localStorage).
@@ -60,8 +60,19 @@
     cal.sort((a, b) => a.iso.localeCompare(b.iso) || (a.start ? 1 : 0) - (b.start ? 1 : 0) || a.start.localeCompare(b.start));
     const calendar = cal.map(x => `- ${x.iso}${x.start ? ' ' + x.start : ''}: ${clean(x.text)}`);
 
+    // ICON (Canvas): every item from the feed, whatever the widget shows, with done checks.
+    // Assignments from 7 days back (so missed ones show), everything through the next 14 days.
+    const noParens = s => clean(s).replace(/[()]/g, '');
+    const icon = (HB.canvasAll ? HB.canvasAll() : []).filter(x => {
+      const n = HB.daysUntil(x.date);
+      return n <= DAYS && (n >= 0 || (x.kind === 'assignment' && n >= -7));
+    }).sort((a, b) => a.ts - b.ts).map(x => {
+      const d = new Date(x.ts), time = x.time ? ` ${two(d.getHours())}:${two(d.getMinutes())}` : '';
+      return `- [${x.done ? 'x' : ' '}] ${x.date}${time}: ${clean(x.title)}${noParens(x.course || x.code) ? ` (${noParens(x.course || x.code)})` : ''}`;
+    });
+
     const part = (h, l) => `## ${h}\n` + (l.length ? l.join('\n') + '\n' : '');
-    return [part('Today', today), part('Coming up', up), part('Calendar', calendar)].join('\n');
+    return [part('Today', today), part('Coming up', up), part('ICON', icon), part('Calendar', calendar)].join('\n');
   }
   const fileText = body => `---\ngenerated_by: Home Base\nupdated: ${stamp(new Date())}\n---\n# Home Base\n\nWritten by Home Base. Edits here are replaced on the next save.\n\n${body}`;
   HB._vaultText = () => fileText(lines());   // for testing
