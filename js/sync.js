@@ -30,7 +30,9 @@
   const K = {
     session: 'home-base-sync-session',  // { uid, email, idToken, refreshToken, exp }
     meta: 'home-base-sync-meta',        // { updateTime, base, dirty, at, canvasTime, canvasSent }
-    presync: 'home-base-presync-backup' // this browser's data from just before it first synced
+    presync: 'home-base-presync-backup', // this browser's data from just before it first synced
+    presyncRemote: 'home-base-presync-online', // the online copy it was compared with, same moment
+    edited: 'home-base-edited-at'       // ms: when this browser's data last changed
   };
   const POLL = 30 * 1000, POLL_HIDDEN = 60 * 1000, PUSH_DELAY = 1500;
   const device = lsGet('home-base-device') || (() => { const d = HB.uid(); lsSet('home-base-device', d); return d; })();
@@ -49,8 +51,10 @@
   HB.commit = () => { origCommit(); if (!applying) changed(); };
   HB.saveQuietly = () => { origQuiet(); if (!applying) changed(); };
   function changed() {
-    if (!session) return;
-    if (!meta.dirty && localText() === meta.base) return;   // redrawn, but nothing actually changed
+    if (localText() === meta.base && !meta.dirty) return;   // redrawn, but nothing actually changed
+    lsSet(K.edited, Date.now());                          // when this browser's data last changed
+    // Sign-in expired: keep marking edits so they're merged in (not replaced) after signing back in
+    if (!session) { if (meta.expiredUid) { meta.dirty = true; saveMeta(); } return; }
     meta.dirty = true; saveMeta();
     clearTimeout(pushT); pushT = setTimeout(() => sync('push'), PUSH_DELAY);
   }
@@ -99,9 +103,16 @@
     }
   }
   function signOut(expired) {
+    const uid = session && session.uid;
     session = null; lsDel(K.session);
-    meta = { updateTime: '', base: '', dirty: false, at: 0, canvasTime: '', canvasSent: '' }; saveMeta();
-    problem = expired ? 'Your sign-in expired. Sign in again to keep syncing.' : '';
+    if (expired && uid) {
+      // Keep what we know about the online copy. Signing back in as the same account then
+      // merges like a normal sync: changes made here meanwhile win, changes made elsewhere come in.
+      meta.expiredUid = uid; saveMeta();
+    } else {
+      meta = { updateTime: '', base: '', dirty: false, at: 0, canvasTime: '', canvasSent: '' }; saveMeta();
+    }
+    problem = expired ? 'Your sign-in expired, so this browser stopped syncing. Your changes are kept here. Sign in again and they\'ll be combined with your other devices.' : '';
     draw();
   }
 
@@ -225,6 +236,26 @@
      True after the first sync that reached the online copy, or right away when not signed in.
      Other parts (js/vault.js) wait for it so they never act on empty or stale data. */
   HB.syncReady = false;
+  /* Signing in on a browser that already has different data: compare when each copy last changed.
+     The newer one is the default (OK); the older one needs a second, explicit OK. Without a
+     "last changed" time for this browser (data from before Dec 21, 2026) it asks plainly. */
+  function pickCopy(remote) {
+    const fmt = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const localAt = +(lsGet(K.edited) || 0), remoteAt = Date.parse(remote.updateTime) || 0;
+    const count = t => { try { const o = typeof t === 'string' ? JSON.parse(t) : t; return ((o.tasks || []).filter(x => !x.done).length) + ' open tasks, ' + ((o.events || []).length) + ' events'; } catch (e) { return ''; } };
+    const here = `This browser: ${localAt ? 'last changed ' + fmt(localAt) : 'last change time unknown'} (${count(HB.state)})`;
+    const there = `Synced copy: last saved ${remoteAt ? fmt(remoteAt) : 'at an unknown time'} (${count(remote.text)})`;
+    if (!localAt || !remoteAt) {
+      return !confirm(`Your synced Home Base has different data than this browser.\n\n${here}\n${there}\n\nOK: keep THIS BROWSER's version and send it to your other devices.\nCancel: replace this browser with the synced copy.`);
+    }
+    const localNewer = localAt > remoteAt;
+    const newer = localNewer ? 'this browser' : 'the synced copy', older = localNewer ? 'the synced copy' : 'this browser';
+    const keepNewer = confirm(`Your synced Home Base has different data than this browser.\n\n${here}\n${there}\n\n${newer[0].toUpperCase() + newer.slice(1)} is newer.\nOK: use the newer one (recommended).\nCancel: choose the older one instead.`);
+    const useOlder = !keepNewer && confirm(`Use ${older}, the OLDER copy?\n\nThis replaces ${newer} with it. A safety copy is kept in this browser either way.\n\nOK: use the older copy.\nCancel: use the newer one.`);
+    const useLocal = localNewer ? !useOlder : useOlder;
+    return !useLocal;
+  }
+
   function markReady() { if (HB.syncReady) return; HB.syncReady = true; document.dispatchEvent(new Event('hb:syncready')); }
 
   /* ---------- The sync itself ---------- */
@@ -240,8 +271,9 @@
           mode = 'pull';
           if (!remote) { meta.dirty = true; }              // first device: this browser becomes the synced copy
           else if (meta.base === '' && hadDataBefore && remote.text !== localText()) {
-            const useRemote = confirm('Your synced Home Base already has data.\n\nOK: replace what\'s in this browser with your synced dashboard (recommended).\nCancel: keep this browser\'s version and replace the synced copy with it.');
-            lsSet(K.presync, HB.state);                    // safety copy either way
+            lsSet(K.presync, HB.state);                    // safety copies either way
+            try { localStorage.setItem(K.presyncRemote, remote.text); } catch (e) {}
+            const useRemote = pickCopy(remote);
             if (useRemote) { meta.updateTime = remote.updateTime; meta.base = remote.text; meta.dirty = false; apply(JSON.parse(remote.text)); saveMeta(); }
             else { meta.updateTime = remote.updateTime; meta.base = remote.text; meta.dirty = true; }
           }
@@ -318,15 +350,16 @@
     const btn = $('#acctBtn'); if (!btn) return;
     const who = (HB.settings().name || (session && session.email) || '').trim();
     btn.classList.toggle('on', !!session);
-    btn.classList.toggle('warn', !!session && !!problem);
+    btn.classList.toggle('warn', (!!session && !!problem) || (!session && !!meta.expiredUid));
     $('#acctInit').textContent = who ? who[0].toUpperCase() : '';
-    const label = !session ? 'Sign in or create an account' : problem ? 'Sync paused' : `Signed in as ${session.email}`;
+    const label = !session ? (meta.expiredUid ? 'Sign-in expired: sign in again to sync' : 'Sign in or create an account') : problem ? 'Sync paused' : `Signed in as ${session.email}`;
     btn.title = label; btn.setAttribute('aria-label', label);
   }
   function draw() {
     drawButton();
+    drawExpired();
     const box = $('#syncBox'), foot = $('#footSave');
-    if (foot) foot.textContent = !session ? 'Saved in this browser'
+    if (foot) foot.textContent = !session ? (meta.expiredUid ? 'Sign-in expired · not syncing' : 'Saved in this browser')
       : problem ? 'Sync paused · saved in this browser'
       : status === 'syncing' ? 'Syncing…'
       : meta.at ? `Synced ${ago(meta.at)}` : 'Sync on';
@@ -348,6 +381,20 @@
       if (!confirm('Sign out on this browser?\n\nYour dashboard will be removed from this browser (it stays safe in your synced copy). Sign in again anytime to bring it back.')) return;
       closePop(); signOut(false); clearThisBrowser(); HB.toast('Signed out. Your dashboard was removed from this browser.');
     };
+  }
+  // A bar across the top while the sign-in is expired, so it can't go unnoticed for days
+  function drawExpired() {
+    let bar = $('#syncExpired');
+    const show = !session && !!meta.expiredUid;
+    if (!show) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'syncExpired'; bar.setAttribute('role', 'alert');
+      bar.style.cssText = 'position:sticky;top:0;z-index:50;display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:9px 16px;background:#B4532A;color:#fff;font-size:13.5px;line-height:1.4';
+      bar.innerHTML = '<span>Your sign-in expired, so this browser isn\'t syncing. Your changes are safe here.</span><button type="button" style="background:#fff;color:#7A3418;border:0;border-radius:999px;padding:4px 12px;font:inherit;font-weight:600;cursor:pointer">Sign in again</button>';
+      bar.querySelector('button').onclick = e => { e.stopPropagation(); openPop(); };
+      document.body.prepend(bar);
+    }
   }
   let authMode = 'signin';   // 'signin' | 'create' | 'reset'
   function drawAuthForm(box) {
@@ -389,9 +436,11 @@
     btn.disabled = true; btn.textContent = create ? 'Creating account…' : 'Signing in…'; $('#syncMsg').textContent = '';
     try {
       await signIn(email, pass, create);
-      meta = { updateTime: '', base: '', dirty: false, at: 0, canvasTime: '', canvasSent: '' }; saveMeta();
+      const resume = !create && meta.expiredUid && meta.expiredUid === session.uid && meta.base;
+      if (resume) { delete meta.expiredUid; saveMeta(); }
+      else { meta = { updateTime: '', base: '', dirty: false, at: 0, canvasTime: '', canvasSent: '' }; saveMeta(); }
       problem = ''; draw();
-      await sync('first');
+      await sync(resume ? 'pull' : 'first');
       if (!problem) { HB.toast(create ? 'Account created. Your dashboard is saved.' : 'Signed in. Sync is on.'); authMode = 'signin'; setTimeout(closePop, 1200); }
       startPolling();
     } catch (err) {
