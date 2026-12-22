@@ -4,7 +4,8 @@
    - The folder handle lives in IndexedDB on this device only (never in sync or localStorage).
    - Writes start only after sync's first real read (HB.syncReady), then follow changes (2 s debounce).
    - Only Homebase.md is ever written. The one other thing touched is .homebase-inbox/ (see Inbox below),
-     where the Mac widget leaves check-offs and new tasks; those files are read, applied and removed. When connecting, the folder is checked for Memory.md and
+     where the Mac widget leaves check-offs and new tasks; those files are read, applied and removed.
+     It also writes .homebase-calendar.json (see Calendar file) for Apple Calendar. When connecting, the folder is checked for Memory.md and
      .obsidian (existence only, nothing is read) to catch picking the wrong folder.
    Browsers without showDirectoryPicker (Safari, phones) don't show the section at all. */
 (function () {
@@ -111,8 +112,49 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
   setInterval(() => write(false), 60 * 1000);
   // Once on load, after sync's first real read and a moment for the data to settle
-  const onReady = () => setTimeout(() => { settled = true; draw(); write(true).then(readInbox); }, 1500);
+  const onReady = () => setTimeout(() => { settled = true; draw(); write(true).then(readInbox).then(writeCalendar); }, 1500);
   if (HB.syncReady) onReady(); else document.addEventListener('hb:syncready', onReady, { once: true });
+
+  /* ---------- Calendar file for Apple Calendar ----------
+     .homebase-calendar.json in the vault: every calendar event and schedule block (classes,
+     shifts…) from 30 days back to 180 days ahead, one entry per occurrence. The Home Base Helper
+     (Mac) copies these into a "Home Base" calendar in Apple Calendar, which iCloud puts on the
+     phone. Cancelled schedule days are left out. Written only when something changed. */
+  const CAL_FILE = '.homebase-calendar.json', CAL_BACK = 30, CAL_AHEAD = 180;
+  let lastCal = null;
+  function calendarItems() {
+    const from = addDays(HB.localISO(), -CAL_BACK), out = [];
+    for (let i = 0; i <= CAL_BACK + CAL_AHEAD; i++) {
+      const iso = addDays(from, i);
+      HB.events().forEach(x => {
+        if (!x || !x.title || !HB.eventOccursOn(x, iso)) return;
+        const t = HB.eventType(x);
+        out.push({ id: 'e|' + x.id + '|' + iso, title: clean(x.title), date: iso, start: x.start || '', end: x.end || '',
+          where: clean(x.where || ''), note: clean(x.note || ''), kind: t.label });
+      });
+      (HB.scheduleOn ? HB.scheduleOn(iso) : []).forEach(b => {
+        if (b.cancelled) return;
+        out.push({ id: 's|' + b.ref, title: clean(b.title), date: iso, start: b.start || '', end: b.end || '',
+          where: clean(b.where || ''), note: clean(b.note || ''), kind: clean(b.schedule || 'Schedule') });
+      });
+    }
+    return out;
+  }
+  async function writeCalendar() {
+    if (!ready()) return;
+    let body;
+    try { body = JSON.stringify({ from: addDays(HB.localISO(), -CAL_BACK), to: addDays(HB.localISO(), CAL_AHEAD), items: calendarItems() }); }
+    catch (e) { console.warn('Vault calendar:', e); return; }
+    if (body === lastCal) return;
+    try {
+      const fh = await handle.getFileHandle(CAL_FILE, { create: true });
+      const w = await fh.createWritable(); await w.write(body); await w.close();
+      lastCal = body;
+    } catch (e) { console.warn('Vault calendar:', e); }
+  }
+  HB._vaultCalendar = () => (lastCal = null, writeCalendar());   // for testing
+  HB.onChange(() => setTimeout(writeCalendar, WAIT + 500));
+  setInterval(writeCalendar, 5 * 60 * 1000);
 
   /* ---------- Inbox: check-offs and new tasks from the Mac desktop widget ----------
      The Home Base Helper drops one small file per action in .homebase-inbox/ inside the vault:
@@ -215,7 +257,7 @@
     handle = h;
     try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     draw();
-    if (perm === 'granted' && settled) write(true).then(readInbox);
+    if (perm === 'granted' && settled) write(true).then(readInbox).then(writeCalendar);
   }).catch(e => { console.warn('Vault:', e); setStatus("Couldn't open the saved folder: " + (e.message || e)); });
   document.addEventListener('hb:syncready', draw);
 })();
