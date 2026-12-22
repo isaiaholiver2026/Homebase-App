@@ -3,7 +3,8 @@
    API, so there's no server and nothing runs when Home Base isn't open.
    - The folder handle lives in IndexedDB on this device only (never in sync or localStorage).
    - Writes start only after sync's first real read (HB.syncReady), then follow changes (2 s debounce).
-   - Only Homebase.md is ever written. When connecting, the folder is checked for Memory.md and
+   - Only Homebase.md is ever written. The one other thing touched is .homebase-inbox/ (see Inbox below),
+     where the Mac widget leaves check-offs and new tasks; those files are read, applied and removed. When connecting, the folder is checked for Memory.md and
      .obsidian (existence only, nothing is read) to catch picking the wrong folder.
    Browsers without showDirectoryPicker (Safari, phones) don't show the section at all. */
 (function () {
@@ -110,8 +111,54 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
   setInterval(() => write(false), 60 * 1000);
   // Once on load, after sync's first real read and a moment for the data to settle
-  const onReady = () => setTimeout(() => { settled = true; draw(); write(true); }, 1500);
+  const onReady = () => setTimeout(() => { settled = true; draw(); write(true).then(readInbox); }, 1500);
   if (HB.syncReady) onReady(); else document.addEventListener('hb:syncready', onReady, { once: true });
+
+  /* ---------- Inbox: check-offs and new tasks from the Mac desktop widget ----------
+     The Home Base Helper drops one small file per action in .homebase-inbox/ inside the vault:
+     {"type":"done"|"add","text":"…","at":"…"}. Each one is applied here, Homebase.md is rewritten,
+     and only then is the file removed (so the widget never flickers back to the old list).
+     "done" checks off the first open Today task with the same text; "add" goes through HB.addTask,
+     so "!" marks and "every …" repeats work like the add box. */
+  const INBOX = '.homebase-inbox';
+  let inboxBusy = false;
+  async function readInbox() {
+    if (inboxBusy || !ready()) return;
+    inboxBusy = true;
+    try {
+      let dir;
+      try { dir = await handle.getDirectoryHandle(INBOX); } catch (e) { return; }
+      const items = [];
+      for await (const [name, h] of dir.entries()) {
+        if (h.kind !== 'file' || !/\.json$/i.test(name)) continue;
+        let a = null;
+        try { a = JSON.parse(await (await h.getFile()).text()); } catch (e) {}
+        items.push({ name, a });
+      }
+      if (!items.length) return;
+      items.sort((x, y) => String((x.a && x.a.at) || '').localeCompare(String((y.a && y.a.at) || '')) || x.name.localeCompare(y.name));
+      let checked = false;
+      for (const { a } of items) {
+        if (!a || typeof a.text !== 'string' || !a.text.trim()) continue;
+        if (a.type === 'add') HB.addTask(a.text.trim().slice(0, 500));
+        else if (a.type === 'done') {
+          const want = clean(a.text);
+          const t = (HB.state.tasks || []).find(x => !x.done && clean(x.text) === want);
+          if (t) { t.done = true; checked = true; }
+        }
+      }
+      if (checked) HB.commit();
+      await write(true);
+      for (const { name } of items) { try { await dir.removeEntry(name); } catch (e) {} }
+    } catch (e) {
+      console.warn('Vault inbox:', e);
+    } finally {
+      inboxBusy = false;
+    }
+  }
+  HB._vaultInbox = readInbox;   // for testing
+  setInterval(readInbox, 10 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) readInbox(); });
 
   /* ---------- Settings ---------- */
   function setStatus(s) { status = s; draw(); }
@@ -168,7 +215,7 @@
     handle = h;
     try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     draw();
-    if (perm === 'granted' && settled) write(true);
+    if (perm === 'granted' && settled) write(true).then(readInbox);
   }).catch(e => { console.warn('Vault:', e); setStatus("Couldn't open the saved folder: " + (e.message || e)); });
   document.addEventListener('hb:syncready', draw);
 })();
