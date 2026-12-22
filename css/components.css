@@ -1059,3 +1059,6 @@ body.phone-focus .top-btns{gap:6px}
 /* ---------- Settings → Obsidian vault ---------- */
 .vault-status.bad{color:var(--bad)}
 .vault-warn{color:var(--warn,#B7791F);background:var(--warn-soft);border-radius:8px;padding:6px 10px}
+
+/* Teamworks events on the calendar (js/vault.js, js/calendar.js) */
+.cal .k-teamworks{--col:hsl(43 88% 42%)}

@@ -5,7 +5,8 @@
    - Writes start only after sync's first real read (HB.syncReady), then follow changes (2 s debounce).
    - Only Homebase.md is ever written. The one other thing touched is .homebase-inbox/ (see Inbox below),
      where the Mac widget leaves check-offs and new tasks; those files are read, applied and removed.
-     It also writes .homebase-calendar.json (see Calendar file) for Apple Calendar. When connecting, the folder is checked for Memory.md and
+     It also writes .homebase-calendar.json (see Calendar file) for Apple Calendar, and reads
+     .homebase-teamworks.json (see Teamworks). When connecting, the folder is checked for Memory.md and
      .obsidian (existence only, nothing is read) to catch picking the wrong folder.
    Browsers without showDirectoryPicker (Safari, phones) don't show the section at all. */
 (function () {
@@ -58,6 +59,7 @@
     for (let i = 0; i <= DAYS; i++) {
       const iso = addDays(from, i);
       HB.events().forEach(x => { if (HB.eventOccursOn(x, iso)) cal.push({ iso, start: x.start || '', text: x.title }); });
+      HB.teamworksOn(iso).forEach(x => cal.push({ iso, start: x.start, text: `${x.title} (Teamworks)` }));
     }
     cal.sort((a, b) => a.iso.localeCompare(b.iso) || (a.start ? 1 : 0) - (b.start ? 1 : 0) || a.start.localeCompare(b.start));
     const calendar = cal.map(x => `- ${x.iso}${x.start ? ' ' + x.start : ''}: ${clean(x.text)}`);
@@ -112,7 +114,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
   setInterval(() => write(false), 60 * 1000);
   // Once on load, after sync's first real read and a moment for the data to settle
-  const onReady = () => setTimeout(() => { settled = true; draw(); write(true).then(readInbox).then(writeCalendar); }, 1500);
+  const onReady = () => setTimeout(() => { settled = true; draw(); readTeamworks().then(() => write(true)).then(readInbox).then(writeCalendar); }, 1500);
   if (HB.syncReady) onReady(); else document.addEventListener('hb:syncready', onReady, { once: true });
 
   /* ---------- Calendar file for Apple Calendar ----------
@@ -155,6 +157,34 @@
   HB._vaultCalendar = () => (lastCal = null, writeCalendar());   // for testing
   HB.onChange(() => setTimeout(writeCalendar, WAIT + 500));
   setInterval(writeCalendar, 5 * 60 * 1000);
+
+  /* ---------- Teamworks (view only) ----------
+     Teamworks syncs into a "Teamworks" calendar in Apple Calendar. The Home Base Helper (Mac)
+     writes that calendar to .homebase-teamworks.json, one entry per day, and this reads it.
+     These are kept in memory only: never in HB.state (so never synced or backed up) and never in
+     calendarItems() above, or every practice would show twice in Apple Calendar. */
+  const TW_FILE = '.homebase-teamworks.json';
+  let twText = null, twByDay = {};
+  HB.teamworksOn = iso => twByDay[iso] || [];
+  HB.hasTeamworks = () => Object.keys(twByDay).length > 0;
+  function setTeamworks(text) {
+    if (text === twText) return;
+    const by = {};
+    if (text) (JSON.parse(text).items || []).forEach(x => {
+      if (x && typeof x.title === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x.date)) (by[x.date] = by[x.date] || []).push(x);
+    });
+    twText = text; twByDay = by;
+    document.dispatchEvent(new Event('hb:teamworks'));
+    later();
+  }
+  async function readTeamworks() {
+    if (!handle || perm !== 'granted') return;
+    try { setTeamworks(await (await (await handle.getFileHandle(TW_FILE)).getFile()).text()); }
+    catch (e) { if (e && e.name === 'NotFoundError') setTeamworks(''); else console.warn('Teamworks:', e); }
+  }
+  HB._vaultTeamworks = readTeamworks;   // for testing
+  setInterval(readTeamworks, 30 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) readTeamworks(); });
 
   /* ---------- Inbox: check-offs and new tasks from the Mac desktop widget ----------
      The Home Base Helper drops one small file per action in .homebase-inbox/ inside the vault:
@@ -232,7 +262,7 @@
     if (!(await exists('dir', '.obsidian'))) missing.push('.obsidian folder');
     if (missing.length) warn = `"${h.name}" has no ${missing.join(' or ')}, so it may not be your vault. If it's the wrong folder, click Disconnect and pick the right one.`;
     draw();
-    write(true);
+    readTeamworks().then(() => write(true));
   }
   $('#vaultConnect').addEventListener('click', async () => {
     try { await connected(await window.showDirectoryPicker({ id: 'home-base-vault', mode: 'readwrite' })); }
@@ -242,10 +272,11 @@
     if (!handle) return;
     try { perm = await handle.requestPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     status = ''; draw();
-    if (perm === 'granted') write(true);
+    if (perm === 'granted') readTeamworks().then(() => write(true));
   });
   $('#vaultDisconnect').addEventListener('click', async () => {
     handle = null; perm = ''; lastBody = null; warn = ''; status = '';
+    setTeamworks('');
     try { await dropHandle(); } catch (e) {}
     setStatus('Disconnected. Homebase.md stays in the folder but won\'t be updated.');
   });
@@ -257,6 +288,7 @@
     handle = h;
     try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     draw();
+    await readTeamworks();
     if (perm === 'granted' && settled) write(true).then(readInbox).then(writeCalendar);
   }).catch(e => { console.warn('Vault:', e); setStatus("Couldn't open the saved folder: " + (e.message || e)); });
   document.addEventListener('hb:syncready', draw);

@@ -1,5 +1,6 @@
 /* Calendar: a Month or Week view of everything with a date — your events (deadlines, exams,
    appointments, trips… see js/events.js), Canvas assignments and schedules (js/schedule.js).
+   Teamworks events (js/vault.js) are view only: no check, eye or pencil.
    Repeating tasks stay in Today only. "+ Event" and the pencil on an item open the shared
    add/edit window (HB.openEventEditor). The eye button on an item shows it in Coming up (or not).
    Click a day to see everything on it. Works best as a medium or large widget. */
@@ -21,7 +22,7 @@
   let typesOpen = false;
   let sec = null, cursor = HB.today0(), selected = localISO();
   const DOW = [...Array(7)].map((_, i) => new Date(2026, 1, 1 + i).toLocaleDateString(undefined, { weekday: 'short' }));   // Sun…Sat
-  const KIND = { deadline: 'Deadline', canvas: 'Canvas', sched: '', event: 'Event' };
+  const KIND = { deadline: 'Deadline', canvas: 'Canvas', sched: '', event: 'Event', teamworks: 'Teamworks' };
   const events = () => HB.events();
   let hideDone = new Set();   // week view: days whose done items are folded away
 
@@ -41,6 +42,12 @@
         sub: [x.start && x.end ? 'Until ' + HB.fmtTime(x.end) : '', x.tag, x.where, x.repeat ? repText(x) : ''].filter(Boolean).join(' · '),
         notes: x.note || '', showNotes: !!x.showNotes, occ: iso, done: (x.done || []).includes(iso), time: x.start ? HB.fmtTime(x.start) : '', allDay: !x.start,
         at: x.start ? day0 + (h * 60 + m) * 60000 : HB.isDue(x) ? day0 + 86399000 : day0 });
+    });
+    // Teamworks: practice, meetings, lifts (view only, changed in Teamworks)
+    if (HB.teamworksOn && !hiddenTypes().includes('teamworks')) HB.teamworksOn(iso).forEach(x => {
+      const [h, m] = (x.start || '0:0').split(':').map(Number);
+      out.push({ kind: 'teamworks', title: x.title, sub: [x.end ? 'Until ' + HB.fmtTime(x.end) : '', x.where].filter(Boolean).join(' · '),
+        time: x.start ? HB.fmtTime(x.start) : '', allDay: !x.start, at: day0 + (h * 60 + m) * 60000 });
     });
     // Schedules (classes, shifts…): weekly time blocks
     (HB.scheduleOn ? HB.scheduleOn(iso) : []).forEach(x => {
@@ -174,6 +181,7 @@
     const opts = HB.EVENT_TYPES.filter(ty => events().some(x => (x.type || 'event') === ty.id))
       .map(ty => ({ id: ty.id, label: ty.label, dot: `<i class="cal-dot ${ty.due ? 'k-deadline' : 'k-event'}"></i>` }));
     if (HB.canvasAll && HB.canvasAll().length) opts.push({ id: 'canvas', label: 'Canvas', dot: '<i class="cal-dot k-canvas" style="--h:350"></i>' });
+    if (HB.hasTeamworks && HB.hasTeamworks()) opts.push({ id: 'teamworks', label: 'Teamworks', dot: '<i class="cal-dot k-teamworks"></i>' });
     // Schedules too (they use their own "hidden" flag, the same one as Settings → Schedules)
     const scheds = (HB.state.schedules || []).filter(x => (x.items || []).length).map(x => ({ id: 'sched:' + x.id, label: x.name, sched: x,
       dot: `<i class="cal-dot k-sched" style="--sc:${HB.schedColor(x.items[0] || {})}"></i>` }));
@@ -280,4 +288,5 @@
   document.addEventListener('click', e => { if (typesOpen && !e.target.closest('.cal-types-wrap')) { typesOpen = false; draw(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && typesOpen) { typesOpen = false; draw(); } });
   HB.onChange(draw);
+  document.addEventListener('hb:teamworks', draw);
 })();
