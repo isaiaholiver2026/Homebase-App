@@ -6,7 +6,7 @@
    - Only Homebase.md is ever written. The one other thing touched is .homebase-inbox/ (see Inbox below),
      where the Mac widget leaves check-offs and new tasks; those files are read, applied and removed.
      It also writes .homebase-calendar.json (see Calendar file) for Apple Calendar, and reads
-     .homebase-teamworks.json (see Teamworks). When connecting, the folder is checked for Memory.md and
+     .homebase-teamworks.json (see Teamworks). It writes .homebase-habits.json (see Habits file) for AIOS. When connecting, the folder is checked for Memory.md and
      .obsidian (existence only, nothing is read) to catch picking the wrong folder.
    Browsers without showDirectoryPicker (Safari, phones) don't show the section at all. */
 (function () {
@@ -105,16 +105,35 @@
     });
     return chain;
   }
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => write(false), WAIT); };
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { write(false); writeHabits(); }, WAIT); };
+
+  /* ---------- Habits file for AIOS ----------
+     .homebase-habits.json in the vault: every habit with its goal, streak and last two weeks.
+     AIOS shows it on its Today page and sends check-offs back through the inbox. */
+  const HAB_FILE = '.homebase-habits.json';
+  let lastHab = null;
+  function writeHabits() {
+    chain = chain.then(async () => {
+      if (!ready() || !HB.habitsData) return;
+      try {
+        const body = JSON.stringify(HB.habitsData());
+        if (body === lastHab) return;
+        const fh = await handle.getFileHandle(HAB_FILE, { create: true });
+        const w = await fh.createWritable(); await w.write(body); await w.close();
+        lastHab = body;
+      } catch (e) { console.warn('Vault habits:', e); }
+    });
+    return chain;
+  }
   HB._vaultWrite = write;   // for testing
 
   // Every change to Today, Coming up or the calendar (lines() is compared, so other changes don't write)
   HB.onChange(later);
   // Coming back to the page, and once a minute (a new day, or Canvas changing, updates the file too)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) later(); });
-  setInterval(() => write(false), 60 * 1000);
+  setInterval(() => { write(false); writeHabits(); }, 60 * 1000);
   // Once on load, after sync's first real read and a moment for the data to settle
-  const onReady = () => setTimeout(() => { settled = true; draw(); readTeamworks().then(() => write(true)).then(readInbox).then(writeCalendar); }, 1500);
+  const onReady = () => setTimeout(() => { settled = true; draw(); readTeamworks().then(() => write(true)).then(writeHabits).then(readInbox).then(writeCalendar); }, 1500);
   if (HB.syncReady) onReady(); else document.addEventListener('hb:syncready', onReady, { once: true });
 
   /* ---------- Calendar file for Apple Calendar ----------
@@ -186,14 +205,28 @@
   setInterval(readTeamworks, 30 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readTeamworks(); });
 
-  /* ---------- Inbox: check-offs and new tasks from the Mac desktop widget ----------
-     The Home Base Helper drops one small file per action in .homebase-inbox/ inside the vault:
-     {"type":"done"|"add","text":"…","at":"…"}. Each one is applied here, Homebase.md is rewritten,
+  /* ---------- Inbox: changes from the Mac desktop widget and AIOS ----------
+     Both drop one small file per action in .homebase-inbox/ inside the vault:
+     {"type":"done"|"undone"|"add","text":"…","at":"…"}, or for a habit (AIOS only)
+     {"type":"habit","id":"…","date":"YYYY-MM-DD","n":amount,"text":name,"at":"…"}. Each one is applied here, Homebase.md is rewritten,
      and only then is the file removed (so the widget never flickers back to the old list).
      "done" checks off the first open Today task with the same text; "add" goes through HB.addTask,
-     so "!" marks and "every …" repeats work like the add box. */
+     so "!" marks and "every …" repeats work like the add box. A check-off that waited overnight
+     counts for the day it was made, so today's copy of a repeating task still shows up. */
   const INBOX = '.homebase-inbox';
   let inboxBusy = false;
+  function checkOff(text, at) {
+    const want = clean(text), t = (HB.state.tasks || []).find(x => !x.done && clean(x.text) === want);
+    if (!t) return false;
+    t.done = true;
+    const when = new Date(at), day = isNaN(when) ? '' : HB.localISO(when), today = HB.localISO();
+    if (day && day < today && t.rec) {
+      const r = (HB.state.recurring || []).find(x => x.id === t.rec);
+      // Only if today's list still holds an older day's copy (it carried over because nobody had applied this yet)
+      if (r && t.from && t.from <= day) { t.day = day; r.last = day; HB.state.lastDay = day; HB.newDay(); }
+    }
+    return true;
+  }
   async function readInbox() {
     if (inboxBusy || !ready()) return;
     inboxBusy = true;
@@ -213,14 +246,16 @@
       for (const { a } of items) {
         if (!a || typeof a.text !== 'string' || !a.text.trim()) continue;
         if (a.type === 'add') HB.addTask(a.text.trim().slice(0, 500));
-        else if (a.type === 'done') {
-          const want = clean(a.text);
-          const t = (HB.state.tasks || []).find(x => !x.done && clean(x.text) === want);
-          if (t) { t.done = true; checked = true; }
+        else if (a.type === 'done') { if (checkOff(a.text, a.at)) checked = true; }
+        else if (a.type === 'undone') {
+          const t = (HB.state.tasks || []).find(x => x.done && clean(x.text) === clean(a.text));
+          if (t) { t.done = false; checked = true; }
         }
+        else if (a.type === 'habit' && HB.habitSet) { if (HB.habitSet(a.id, String(a.date), a.n)) checked = true; }
       }
       if (checked) HB.commit();
       await write(true);
+      await writeHabits();
       for (const { name } of items) { try { await dir.removeEntry(name); } catch (e) {} }
     } catch (e) {
       console.warn('Vault inbox:', e);
@@ -255,14 +290,14 @@
     try { await (kind === 'dir' ? handle.getDirectoryHandle(name) : handle.getFileHandle(name)); return true; } catch (e) { return false; }
   }
   async function connected(h) {
-    handle = h; perm = 'granted'; lastBody = null; status = ''; warn = '';
+    handle = h; perm = 'granted'; lastBody = null; lastHab = null; status = ''; warn = '';
     await saveHandle(h);
     const missing = [];
     if (!(await exists('file', 'Memory.md'))) missing.push('Memory.md');
     if (!(await exists('dir', '.obsidian'))) missing.push('.obsidian folder');
     if (missing.length) warn = `"${h.name}" has no ${missing.join(' or ')}, so it may not be your vault. If it's the wrong folder, click Disconnect and pick the right one.`;
     draw();
-    readTeamworks().then(() => write(true));
+    readTeamworks().then(() => write(true)).then(writeHabits);
   }
   $('#vaultConnect').addEventListener('click', async () => {
     try { await connected(await window.showDirectoryPicker({ id: 'home-base-vault', mode: 'readwrite' })); }
@@ -272,10 +307,10 @@
     if (!handle) return;
     try { perm = await handle.requestPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     status = ''; draw();
-    if (perm === 'granted') readTeamworks().then(() => write(true));
+    if (perm === 'granted') readTeamworks().then(() => write(true)).then(writeHabits);
   });
   $('#vaultDisconnect').addEventListener('click', async () => {
-    handle = null; perm = ''; lastBody = null; warn = ''; status = '';
+    handle = null; perm = ''; lastBody = null; lastHab = null; warn = ''; status = '';
     setTeamworks('');
     try { await dropHandle(); } catch (e) {}
     setStatus('Disconnected. Homebase.md stays in the folder but won\'t be updated.');
@@ -289,7 +324,7 @@
     try { perm = await h.queryPermission({ mode: 'readwrite' }); } catch (e) { perm = 'prompt'; }
     draw();
     await readTeamworks();
-    if (perm === 'granted' && settled) write(true).then(readInbox).then(writeCalendar);
+    if (perm === 'granted' && settled) write(true).then(writeHabits).then(readInbox).then(writeCalendar);
   }).catch(e => { console.warn('Vault:', e); setStatus("Couldn't open the saved folder: " + (e.message || e)); });
   document.addEventListener('hb:syncready', draw);
 })();

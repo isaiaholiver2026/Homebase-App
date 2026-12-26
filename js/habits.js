@@ -199,6 +199,25 @@
   }
   HB.habitRemove = remove;   // for Settings → Habits
 
+  /* For AIOS (js/vault.js writes this to the vault and applies what comes back): each habit with
+     its goal, streak and the last two weeks. A day is the amount done, or "skip". */
+  HB.habitsData = () => {
+    const t = today();
+    return { day: t, weekStart: opts().weekStart, habits: active().map(h => {
+      const s = streak(h), days = {};
+      for (let i = 0; i < 14; i++) { const d = addDays(t, -i); if (isSkip(h, d)) days[d] = 'skip'; else if (amount(h, d)) days[d] = amount(h, d); }
+      return { id: h.id, name: h.name, goal: h.goal, goalText: goalText(h), days: h.goal === 'days' ? h.days || [] : null, times: h.goal === 'weekly' ? h.times || 1 : 0, count: target(h), streak: s.cur, unit: s.unit, log: days };
+    }) };
+  };
+  // Set one day to an exact amount (0 clears it), so applying the same change twice does no harm
+  HB.habitSet = (id, iso, n) => {
+    const h = habits().find(x => x.id === id);
+    if (!h || !/^\d{4}-\d{2}-\d{2}$/.test(iso) || iso > today() || !Number.isFinite(n)) return false;
+    n = Math.max(0, Math.min(999, Math.round(n)));
+    setEntry(h, iso, !n ? null : target(h) === 1 ? {} : { n });
+    return true;
+  };
+
   function submit(f) {
     const name = f.querySelector('[name=title]').value.trim(); if (!name) return;
     const goal = f.dataset.goal, err = f.querySelector('[data-hberr]');
