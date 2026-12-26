@@ -451,6 +451,7 @@
     if (tg) {
       const t = HB.state.tasks.find(x => x.id === tg.dataset.toggle); t.done = !t.done;
       tg.closest('.task').classList.toggle('done', t.done);
+      HB.saveQuietly();             // saved right away, in case you close the app or a sync comes in
       setTimeout(HB.commit, 380);   // let the check animation play before the list re-sorts
     }
     if (dl) {

@@ -43,13 +43,13 @@
   };
   const el = id => board.querySelector(`.widget[data-w="${id}"]`);
 
-  /* Phone view: on a phone-sized screen the dashboard shows just Today and Coming up.
+  /* Phone view: on a phone-sized screen the dashboard shows just Today, Habits, Coming up and Calendar.
      "Show full dashboard" (under the widgets) switches to everything; that choice is kept per device. */
-  const PHONE_KEY = 'home-base-phone-view', FOCUS = ['today', 'deadlines'];
+  const PHONE_KEY = 'home-base-phone-view', FOCUS = ['today', 'habits', 'deadlines', 'calendar'];
   const phoneMq = matchMedia('(max-width:680px)');
   const phoneFocus = () => phoneMq.matches && HB.lsGet(PHONE_KEY) !== 'full';
   HB.phoneFocus = phoneFocus;
-  // The layout as shown right now: in phone view, Today then Coming up, and nothing else
+  // The layout as shown right now: in phone view, the FOCUS widgets in that order, and nothing else
   function view() {
     const l = layout();
     if (!phoneFocus()) return l;
@@ -63,7 +63,7 @@
     box.hidden = !phoneMq.matches;
     box.innerHTML = focus
       ? '<button type="button" class="ghost" data-phoneview="full">Show full dashboard</button>'
-      : '<button type="button" class="ghost" data-phoneview="focus">Back to phone view: Today and Coming up</button>';
+      : '<button type="button" class="ghost" data-phoneview="focus">Back to phone view</button>';
   }
 
   // Widgets from HB.registerWidget() build their own card the first time they're needed

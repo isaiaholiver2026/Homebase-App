@@ -9,6 +9,7 @@
   function paint() {
     const dark = effective() === 'dark';
     root.classList.toggle('is-dark', dark);
+    const tc = $('meta[name=theme-color]'); if (tc) tc.content = dark ? '#0D1116' : '#F2F4F7';   // the phone's top bar
     $('#themeBtn').setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
   }
   HB.setTheme = t => {
@@ -29,7 +30,7 @@
     $('#date').textContent = n.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const part = h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
     const nm = (HB.settings().name || '').trim().split(/\s+/)[0];
-    $('#greet').textContent = nm ? `${part}, ${nm}` : part;
+    $('#greet').innerHTML = nm ? `<span>${part},</span> <span>${HB.esc(nm)}</span>` : part;   // if it has to wrap, it wraps before the name
   }
   setInterval(tick, 15000);
   HB.onChange(tick);

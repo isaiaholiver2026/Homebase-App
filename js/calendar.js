@@ -149,8 +149,12 @@
     if (x) openEvent(Object.assign({}, x, { occ: el.dataset.evocc || '' }));
   }
 
+  // A new day (a phone left open overnight): if today was selected, move along to the new today
+  let shownDay = localISO();
   function draw(force) {
     if (!sec || !sec.isConnected) return;
+    const now = localISO();
+    if (now !== shownDay) { if (selected === shownDay) { selected = now; cursor = HB.today0(); } shownDay = now; }
     const v = view(), evs = eventsOn(selected);
     const body = $('#calBody'), keep = document.activeElement && body.contains(document.activeElement) ? document.activeElement : null;
     const keepDay = keep && keep.dataset.day;

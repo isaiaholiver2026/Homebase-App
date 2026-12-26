@@ -1037,7 +1037,7 @@ details.adv > .set-row{border-top:0;padding-bottom:0}
 .task-pri-row{margin-top:8px;animation:priIn .15s ease}
 @keyframes priIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
 
-/* ---------- Phone view: just Today and Coming up ---------- */
+/* ---------- Phone view: Today, Habits, Coming up and Calendar ---------- */
 .phone-view{display:flex;justify-content:center;margin:14px 0 4px}
 .phone-view .ghost{font-size:14px;padding:10px 16px}
 body.phone-focus #customizeBtn,body.phone-focus .foot > span:last-child{display:none}
@@ -1062,3 +1062,65 @@ body.phone-focus .top-btns{gap:6px}
 
 /* Teamworks events on the calendar (js/vault.js, js/calendar.js) */
 .cal .k-teamworks{--col:hsl(43 88% 42%)}
+
+/* ---------- iPhone and other touch screens ---------- */
+.sign-hint{display:none}
+.hello h1 span{display:inline-block}
+@media (hover:none){
+  /* iPhones zoom the whole page in when you tap a box with text smaller than 16px */
+  input:not([type=checkbox]):not([type=radio]):not([type=color]),textarea,select{font-size:16px!important}
+  input.no-val::before{content:attr(data-hint);color:var(--muted);white-space:nowrap}
+  button,a,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  /* Bigger touch areas around small buttons; what you see stays the same size */
+  .task .check,.task .grip,.del,.w-collapse:not(.floating),.w-gear:not(.floating),.card-h .ghost,.nt,.tnt,.hb-dot{position:relative}
+  .task .check::before,.task .grip::before,.del::before,.w-collapse:not(.floating)::before,.w-gear:not(.floating)::before,.card-h .ghost::before,.nt::before,.tnt::before,.hb-dot::before{content:"";position:absolute;inset:-9px -6px}
+  .task .check::before{inset:-13px -10px -13px -8px}
+  .task .grip::before{inset:-13px -4px -13px -10px}
+  .hb-week .hb-dot::before{inset:-10px -8px}
+  .hb-week .hb-dot.off::before{inset:-16px -14px}
+  .hbm-cal-g .hb-dot::before{inset:-2px}
+}
+@media (max-width:680px){
+  /* Room for the clock, the Dynamic Island and the home bar */
+  .wrap{padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:calc(40px + env(safe-area-inset-bottom));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+  .toast{bottom:calc(24px + env(safe-area-inset-bottom))}
+  .drawer{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+  .evm-b{padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  #syncExpired{padding-top:calc(9px + env(safe-area-inset-top))!important}
+  #syncExpired ~ .wrap{padding-top:18px}
+  .sign-hint:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:var(--r);background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));font-size:14px;color:var(--ink-2)}
+  .sign-hint b{display:block;color:var(--ink)}
+  .sign-hint .btn{flex:none;padding:10px 16px}
+  /* Coming up: the title gets the full width; the pill and buttons sit on their own line below it */
+  .dl-item .row{flex-wrap:wrap;gap:6px 12px}
+  .dl-item .date-tile{align-self:flex-start}
+  .dl-item .meta{flex:1 0 calc(100% - 56px);max-width:calc(100% - 56px);align-self:center}
+  .dl-item .pill{margin-left:56px}
+  .dl-item .pill + .del{margin-left:auto}
+  .dl-item .row .del{width:36px;height:30px;margin-block:-2px}
+  /* Add/edit event: date on its own line, times side by side; windows move up above the keyboard (js/phone.js) */
+  .evm .ev-row label{flex:1 1 40%}
+  .evm .ev-row label:first-child{flex-basis:100%}
+  .evm .ev-row label .dl-in{flex:1;min-height:42px}
+  .evm .ev-rep label{flex:1 1 100%}
+  .evm .ev-rep label .dl-in{flex:1}
+  .ev-types button{padding:7px 12px}
+  .ev-day{width:36px;height:36px}
+  .evm .btn{padding:11px 16px}
+  .kb .evm{bottom:var(--kb);max-height:calc(var(--vvh) - 8px)}
+  .kb .evm-b{padding-bottom:20px}
+  .kb .drawer{top:var(--vvt);height:var(--vvh);bottom:auto}
+  /* Calendar: Month / Week across the full width, and roomier buttons */
+  .cal-bar .seg{flex:1 1 100%;display:flex}
+  .cal-bar .seg button{flex:1;padding-block:7px}
+  .cal-arrow{width:36px;height:36px}
+  .cal-todaybtn{padding:9px 10px}
+  .cal-item .cal-chk,.cal-item .cal-evbtn{position:relative!important;inset:auto!important}
+  .cal-item .cal-chk::before,.cal-item .cal-evbtn::before{content:"";position:absolute;inset:-10px -5px}
+  .cal-tog{padding-block:7px}
+  .cal-legend .cal-sched{padding:8px 6px}
+}
+/* Home Screen app: what scrolls up goes behind a solid strip, not behind the clock */
+@media (display-mode:standalone) and (max-width:680px){
+  body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--ground);z-index:30}
+}

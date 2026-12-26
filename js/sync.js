@@ -34,12 +34,12 @@
     presyncRemote: 'home-base-presync-online', // the online copy it was compared with, same moment
     edited: 'home-base-edited-at'       // ms: when this browser's data last changed
   };
-  const POLL = 30 * 1000, POLL_HIDDEN = 60 * 1000, PUSH_DELAY = 1500;
+  const POLL = 30 * 1000, POLL_HIDDEN = 60 * 1000, PUSH_DELAY = 700, NET_TIMEOUT = 20000;
   const device = lsGet('home-base-device') || (() => { const d = HB.uid(); lsSet('home-base-device', d); return d; })();
 
   let session = lsGet(K.session);
   let meta = Object.assign({ updateTime: '', base: '', dirty: false, at: 0, canvasTime: '', canvasSent: '' }, lsGet(K.meta) || {});
-  let applying = false, busy = false, pushT = null, pollT = null, status = '', problem = '';
+  let applying = false, busy = false, again = false, fails = 0, pushT = null, pollT = null, retryT = null, status = '', problem = '';
   const saveMeta = () => lsSet(K.meta, meta);
   const hadDataBefore = HB.lsGet(DATA_KEY) != null;   // read before anything below saves
 
@@ -76,8 +76,20 @@
   };
   const authMessage = code => AUTH_ERRORS[String(code || '').split(' ')[0]] || "Couldn't sign in. Check your internet connection and try again.";
 
+  /* Every request gives up after a while, and the ones made during a sync can be stopped early.
+     A phone that slept in the middle of a request can otherwise leave it hanging, and nothing
+     new would load until it finally failed. */
+  const live = new Set();
+  async function net(url, opts) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), NET_TIMEOUT);
+    if (busy) live.add(c);
+    try {
+      const r = await fetch(url, Object.assign({}, opts, { signal: c.signal })), text = await r.text();
+      return { ok: r.ok, status: r.status, json: async () => JSON.parse(text) };
+    } finally { clearTimeout(t); live.delete(c); }
+  }
   async function postJson(url, body, form) {
-    const r = await fetch(url, form
+    const r = await net(url, form
       ? { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) }
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -119,7 +131,7 @@
   /* ---------- Firestore (the online copy) ---------- */
   const docUrl = name => `${DOCS}/users/${session.uid}/data/${name}`;
   async function fsGet(name) {
-    const r = await fetch(docUrl(name), { headers: { Authorization: 'Bearer ' + await token() }, cache: 'no-store' });
+    const r = await net(docUrl(name), { headers: { Authorization: 'Bearer ' + await token() }, cache: 'no-store' });
     if (r.status === 404) {
       const j = await r.json().catch(() => ({}));
       // "The database (default) does not exist…" means no Firestore database; any other 404 is just a document that isn't saved yet
@@ -133,7 +145,7 @@
   async function fsSet(name, text, prevTime) {
     const pre = prevTime ? 'currentDocument.updateTime=' + encodeURIComponent(prevTime) : 'currentDocument.exists=false';
     const body = { fields: { state: { stringValue: text }, device: { stringValue: device }, savedAt: { integerValue: String(Date.now()) } } };
-    const r = await fetch(`${docUrl(name)}?${pre}`, {
+    const r = await net(`${docUrl(name)}?${pre}`, {
       method: 'PATCH', headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     });
     if (r.status === 400 || r.status === 409 || r.status === 412) {
@@ -256,31 +268,45 @@
     return !useLocal;
   }
 
+  /* A copy nobody has put anything in yet: just the starter Launchpad and default settings.
+     It's never offered as a choice against a copy with real data (a new Home Screen app on a phone
+     once looked "newer" than the online copy, and picking it would have emptied every device). */
+  function isBlank(o) {
+    const empty = v => !v || (typeof v === 'object' && !Object.keys(v).length);
+    return !o || (!(o.settings && o.settings.name) && Object.keys(o).every(k => k === 'settings' || k === 'lastDay'
+      || (k === 'links' ? empty(o.links) || JSON.stringify(o.links) === JSON.stringify(HB.DEFAULTS.links) : empty(o[k]))));
+  }
+  HB._syncIsBlank = isBlank;   // for testing
+
   function markReady() { if (HB.syncReady) return; HB.syncReady = true; document.dispatchEvent(new Event('hb:syncready')); }
 
   /* ---------- The sync itself ---------- */
-  // mode: 'push' after a change here, 'pull' to check for changes elsewhere, 'first' right after signing in
+  // mode: 'push' after a change here, 'pull' to check for changes elsewhere, 'first' right after signing in,
+  // 'leave' when the page is going away: send right now, without checking first (a conflict still merges)
   async function sync(mode) {
     if (!session) return;
     if (busy) { if (mode === 'push') { clearTimeout(pushT); pushT = setTimeout(() => sync('push'), PUSH_DELAY); } return; }
-    busy = true; status = 'syncing'; draw();
+    busy = true; status = 'syncing'; clearTimeout(retryT); draw();
+    let waiting = false;
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const remote = await fsGet('main');
+        const quick = mode === 'leave' && attempt === 0 && !!meta.updateTime;
+        const remote = quick ? { updateTime: meta.updateTime } : await fsGet('main');
         if (mode === 'first') {
           mode = 'pull';
           if (!remote) { meta.dirty = true; }              // first device: this browser becomes the synced copy
           else if (meta.base === '' && hadDataBefore && remote.text !== localText()) {
             lsSet(K.presync, HB.state);                    // safety copies either way
             try { localStorage.setItem(K.presyncRemote, remote.text); } catch (e) {}
-            const useRemote = pickCopy(remote);
+            let online = null; try { online = JSON.parse(remote.text); } catch (e) {}
+            const useRemote = isBlank(HB.state) ? true : isBlank(online) ? false : pickCopy(remote);
             if (useRemote) { meta.updateTime = remote.updateTime; meta.base = remote.text; meta.dirty = false; apply(JSON.parse(remote.text)); saveMeta(); }
             else { meta.updateTime = remote.updateTime; meta.base = remote.text; meta.dirty = true; }
           }
         }
         // Somebody else saved since our last sync: bring it in
         if (remote && remote.updateTime !== meta.updateTime) {
-          if (typing()) { status = ''; break; }           // wait until you're done typing
+          if (typing()) { status = ''; waiting = true; break; }           // wait until you're done typing
           const remoteObj = JSON.parse(remote.text || '{}');
           if (meta.dirty) apply(merge(meta.base, JSON.parse(localText()), remoteObj));
           else apply(remoteObj);
@@ -293,17 +319,18 @@
         if (text.length > 900000) { problem = 'Your dashboard is too big to sync (probably large custom logos). Try smaller logo images.'; break; }
         try {
           meta.updateTime = await fsSet('main', text, remote ? meta.updateTime : '');
-          meta.base = text; meta.dirty = false; meta.at = Date.now(); saveMeta();
+          // Something you changed while this was being sent still has to go out (changed() has set a timer for it)
+          meta.base = text; meta.dirty = localText() !== text; meta.at = Date.now(); saveMeta();
           break;
         } catch (e) { if (e.kind !== 'conflict') throw e; }   // changed elsewhere a moment ago: combine and try again
       }
-      await syncCanvas();
-      if (!meta.dirty) { meta.at = Date.now(); saveMeta(); }   // "Synced just now" = checked and up to date
-      problem = ''; status = '';
-      markReady();
+      if (mode !== 'leave') await syncCanvas();
+      if (!meta.dirty && !waiting) { meta.at = Date.now(); saveMeta(); }   // "Synced just now" = checked and up to date
+      problem = ''; status = ''; fails = 0;
+      if (!waiting) markReady();
     } catch (e) {
       status = '';
-      if (e.kind === 'signedout') {}
+      if (e.kind === 'signedout' || again) {}
       else if (e.kind === 'nodb') problem = "Firebase says there's no Firestore database yet. Create one in the Firebase console (Firestore Database → Create database).";
       else if (e.status === 403 || e.status === 401) problem = "Firebase blocked access. Check that the Firestore rules from setup are published.";
       else if (navigator.onLine === false) problem = "You're offline. Changes are saved here and will sync when you're back online.";
@@ -311,6 +338,9 @@
       console.warn('Sync:', e);
     }
     busy = false; saveMeta(); draw();
+    if (again) { again = false; sync(meta.dirty ? 'push' : 'pull'); }
+    // Phones often drop the first request after waking up: try again shortly instead of waiting for the next check
+    else if (problem && session && !document.hidden && navigator.onLine !== false && ++fails <= 3) retryT = setTimeout(() => sync(meta.dirty ? 'push' : 'pull'), 2000 * fails);
   }
 
   // Canvas assignments: the extension shares them, other devices read them
@@ -358,6 +388,7 @@
   function draw() {
     drawButton();
     drawExpired();
+    const hint = $('#signHint'); if (hint) hint.hidden = !!session || !!meta.expiredUid || !isBlank(HB.state);
     const box = $('#syncBox'), foot = $('#footSave');
     if (foot) foot.textContent = !session ? (meta.expiredUid ? 'Sign-in expired · not syncing' : 'Saved in this browser')
       : problem ? 'Sync paused · saved in this browser'
@@ -459,6 +490,7 @@
   function closePop() { if (pop.hidden) return; pop.hidden = true; abtn.setAttribute('aria-expanded', 'false'); }
   if (pop && abtn) {
     abtn.addEventListener('click', e => { e.stopPropagation(); pop.hidden ? openPop() : closePop(); });
+    const hb = $('#signHintBtn'); if (hb) hb.addEventListener('click', e => { e.stopPropagation(); openPop(); });
     $('#acctClose').addEventListener('click', () => { closePop(); abtn.focus(); });
     // Close on clicks outside (a button that redrew itself inside the pop-up doesn't count)
     document.addEventListener('click', e => { if (!pop.hidden && e.target.isConnected && !pop.contains(e.target) && !abtn.contains(e.target)) closePop(); });
@@ -475,10 +507,25 @@
       draw();
     }, POLL);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && session) sync('pull'); });
-  window.addEventListener('focus', () => { if (session) sync('pull'); });
+  // Coming back: check right away. A request left over from before the phone slept is dropped and redone.
+  let leftAt = 0;
+  function back() {
+    if (document.hidden || !session) return;
+    const away = leftAt ? Date.now() - leftAt : 0; leftAt = 0;
+    if (busy && away > 3000) { again = true; live.forEach(c => c.abort()); return; }
+    fails = 0; sync(meta.dirty ? 'push' : 'pull');
+  }
+  // Leaving (switching apps, locking the phone, closing the tab): send unsent changes now, because
+  // phones stop timers in the background
+  function leave() {
+    if (!leftAt) leftAt = Date.now();
+    if (session && meta.dirty && !busy) { clearTimeout(pushT); sync('leave'); }
+  }
+  document.addEventListener('visibilitychange', () => { document.hidden ? leave() : back(); });
+  window.addEventListener('pagehide', leave);
+  window.addEventListener('focus', back);
   window.addEventListener('online', () => { if (session) sync('push'); });
-  window.addEventListener('pageshow', e => { if (e.persisted && session) sync('pull'); });
+  window.addEventListener('pageshow', e => { if (e.persisted) back(); });
 
   /* Other Home Base tabs in this browser: they share this browser's saved copy, so when one
      of them saves, show the same thing here right away (and never save an older copy over it). */
